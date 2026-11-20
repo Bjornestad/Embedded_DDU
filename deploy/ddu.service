@@ -1,0 +1,22 @@
+[Unit]
+Description=Sim Racing Telemetry DDU Application
+After=network.target systemd-modules-load.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/ddu
+# leading "-": a missing CAN module must not stop the dash (UDP still works)
+ExecStartPre=-/opt/ddu/deploy/can-up.sh can0 500000
+ExecStart=/opt/ddu/venv/bin/python /opt/ddu/main.py
+Restart=always
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+Environment=PYTHONUNBUFFERED=1
+Environment=SDL_VIDEODRIVER=kmsdrm
+Environment=PYGAME_HIDE_SUPPORT_PROMPT=1
+
+[Install]
+WantedBy=multi-user.target

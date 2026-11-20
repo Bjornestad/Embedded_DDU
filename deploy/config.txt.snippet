@@ -1,0 +1,19 @@
+# ---- DDU additions for /boot/firmware/config.txt (append under [all]) ----
+
+# SPI + MCP2515 (CE0 = GPIO 8, INT = GPIO 25). Set oscillator to your module's
+# crystal - most cheap blue modules are 8 MHz, some are 16 MHz.
+dtparam=spi=on
+dtoverlay=mcp2515-can0,oscillator=8000000,interrupt=25
+
+# rpi_ws281x drives GPIO 18 with the PWM peripheral, which the on-board audio
+# also uses. Leaving audio on causes random LED colours / flicker.
+dtparam=audio=off
+
+# Full KMS (already present in a default Bookworm config.txt)
+dtoverlay=vc4-kms-v3d
+
+# Waveshare 4.3" DSI LCD. Check the Waveshare wiki for YOUR panel revision;
+# current Bookworm docs use the line below, older revisions emulate the
+# official panel and use `dtoverlay=vc4-kms-dsi-7inch` instead.
+dtoverlay=vc4-kms-dsi-waveshare-panel,4_3_inch
+disable_overscan=1
