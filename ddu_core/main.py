@@ -43,6 +43,48 @@ def parse_args(argv=None):
     return ap.parse_args(argv)
 
 
+def _log_status(arbiter, can_ch, udp_ch, leds) -> None:
+    s = arbiter.snapshot()
+    d = s.data
+    log.info("%s %s | rpm %s gear %s | CAN %.0f/s UDP %.0f/s | LED %.0f Hz",
+             s.source, "STALE" if s.stale else "live",
+             d.rpm if d else "-", d.gear if d else "-",
+             can_ch.rate(), udp_ch.rate(), leds.rate)
+
+
+DISPLAY_RETRY_S = 10.0
+
+
+def run_display(args, arbiter, leds, strip, stop, can_ch, udp_ch) -> None:
+    """Run the renderer. If the display cannot be opened, keep the rest of the
+    DDU (comms + shift lights) alive and retry, instead of crashing the whole
+    service into a systemd restart loop."""
+    from ui.renderer import Renderer
+    warned = False
+    while not stop.is_set():
+        try:
+            renderer = Renderer(arbiter, leds, strip, windowed=args.windowed,
+                                led_preview=args.led_preview)
+        except Exception as e:  # noqa: BLE001 - pygame.error, OSError, ...
+            if not warned:
+                log.error("Display unavailable (%s). Shift lights and comms keep running; "
+                          "retrying every %.0f s. Run tools/display_check.sh on the Pi "
+                          "to find out why.", e, DISPLAY_RETRY_S)
+                warned = True
+            try:
+                import pygame
+                pygame.display.quit()
+            except Exception:  # noqa: BLE001
+                pass
+            if not stop.wait(DISPLAY_RETRY_S):
+                _log_status(arbiter, can_ch, udp_ch, leds)
+            continue
+        if warned:
+            log.info("Display came up.")
+        renderer.run(stop)
+        return
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
@@ -70,16 +112,9 @@ def main(argv=None) -> int:
     try:
         if args.headless:
             while not stop.wait(2.0):
-                s = arbiter.snapshot()
-                d = s.data
-                log.info("%s %s | rpm %s gear %s | CAN %.0f/s UDP %.0f/s | LED %.0f Hz",
-                         s.source, "STALE" if s.stale else "live",
-                         d.rpm if d else "-", d.gear if d else "-",
-                         can_ch.rate(), udp_ch.rate(), leds.rate)
+                _log_status(arbiter, can_ch, udp_ch, leds)
         else:
-            from ui.renderer import Renderer
-            Renderer(arbiter, leds, strip, windowed=args.windowed,
-                     led_preview=args.led_preview).run(stop)
+            run_display(args, arbiter, leds, strip, stop, can_ch, udp_ch)
     finally:
         stop.set()
         for th in threads:
