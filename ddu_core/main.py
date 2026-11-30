@@ -119,7 +119,10 @@ def main(argv=None) -> int:
         stop.set()
         for th in threads:
             th.join(timeout=1.0)
-        strip.clear()
+        try:
+            strip.clear()
+        except Exception:  # noqa: BLE001 - never let LED cleanup mask the real exit reason
+            pass
         log.info("DDU stopped")
     return 0
 

@@ -1,4 +1,4 @@
-"""Shift-light engine: telemetry -> 16 WS2812B LEDs via rpi_ws281x (PWM0 + DMA).
+"""Shift-light engine: telemetry -> WS2812B / SK6812 LEDs via rpi_ws281x (PWM0 + DMA).
 
 Brightness is applied in software (hardware brightness = 255) so that the
 blue-flag corner LEDs can be genuinely brighter than the rest of the bar while
@@ -19,13 +19,15 @@ import time
 from typing import List, Optional, Tuple
 
 import config
-from actuation.led_profiles import (BLUE, BLUE_FLAG_CORNERS, CYAN, OFF, THRESHOLDS,
-                                    WHITE, YELLOW)
+from actuation.led_profiles import (BLUE, CYAN, OFF, WHITE, YELLOW, corner_leds,
+                                    led_thresholds)
 from comms.protocol import FLAG_BLUE, FLAG_PIT_LIMITER, FLAG_YELLOW, TelemetryData
 
 log = logging.getLogger("ddu.leds")
 RGB = Tuple[int, int, int]
 N = config.LED_COUNT
+THRESHOLDS = led_thresholds(N)
+BLUE_FLAG_CORNERS = corner_leds(N)
 
 
 def flash_on(now: float, hz: float) -> bool:
@@ -91,10 +93,12 @@ def compute_frame(t: Optional[TelemetryData], stale: bool, now: float,
 # ------------------------------------------------------------------ backends
 class Ws281xStrip:
     def __init__(self):
-        from rpi_ws281x import Color, PixelStrip
-        self._color = Color
-        self.strip = PixelStrip(config.LED_COUNT, config.LED_PIN, config.LED_FREQ_HZ,
-                                config.LED_DMA, config.LED_INVERT, 255, config.LED_CHANNEL)
+        import rpi_ws281x as ws
+        self._color = ws.Color
+        strip_type = getattr(ws.ws, config.LED_STRIP_TYPE)
+        self.strip = ws.PixelStrip(config.LED_COUNT, config.LED_PIN, config.LED_FREQ_HZ,
+                                   config.LED_DMA, config.LED_INVERT, 255, config.LED_CHANNEL,
+                                   strip_type)
         self.strip.begin()
         self.frame: List[RGB] = [OFF] * N
 
@@ -136,6 +140,21 @@ class ShiftLightEngine(threading.Thread):
         super().__init__(name="shift-lights", daemon=True)
         self.arbiter, self.strip, self.stop = arbiter, strip, stop
         self.rate = 0.0
+        self.failed = None          # error text once the LED driver has failed
+
+    def _show(self, frame) -> None:
+        """Push a frame; a driver error disables the LEDs instead of killing the thread."""
+        if self.failed:
+            return
+        try:
+            self.strip.show(frame)
+        except Exception as e:  # noqa: BLE001 - RuntimeError from ws2811_render, ...
+            self.failed = str(e) or type(e).__name__
+            log.error("LED driver failed (%s) - LEDs disabled, dash keeps running", self.failed)
+            try:
+                self.strip.clear()   # best effort: don't leave a stale shift light lit
+            except Exception:  # noqa: BLE001
+                pass
 
     def run(self) -> None:
         period = 1.0 / config.LED_UPDATE_HZ
@@ -147,7 +166,7 @@ class ShiftLightEngine(threading.Thread):
             snap = self.arbiter.snapshot(now)
             frame = compute_frame(snap.data, snap.stale, now)
             if frame != last:            # only push the DMA buffer on change
-                self.strip.show(frame)
+                self._show(frame)
                 last = frame
             n += 1
             if now - t0 >= 1.0:
@@ -158,4 +177,4 @@ class ShiftLightEngine(threading.Thread):
                 self.stop.wait(delay)
             else:
                 next_t = time.monotonic()
-        self.strip.clear()
+        self._show([OFF] * N)

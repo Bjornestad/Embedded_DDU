@@ -45,7 +45,9 @@ class DiagScreen:
             ("UDP last packet", age(udp), FG),
             ("UDP lost / bad", f"{udp.dropped} / {udp.rejected}", FG),
             ("Render FPS", f"{self.fps():.1f}", FG),
-            ("LED loop Hz", f"{self.leds.rate:.0f}" if self.leds else "off", FG),
+            ("LED loop Hz", "FAILED" if self.leds and self.leds.failed
+             else f"{self.leds.rate:.0f}" if self.leds else "off",
+             RED if self.leds and self.leds.failed else FG),
             ("CPU temp", f"{self._temp:.1f} C" if self._temp else "n/a",
              RED if (self._temp or 0) > 75 else FG),
             ("Uptime", f"{up // 3600:d}:{up // 60 % 60:02d}:{up % 60:02d}", FG),

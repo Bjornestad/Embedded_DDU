@@ -22,14 +22,15 @@ CAN_STREAK_GAP_S = 0.100            # a gap longer than this breaks "continuous"
 STALE_S = 1.0                       # active source silent this long -> NO TELEMETRY
 
 # --- Shift lights (rpi_ws281x) -----------------------------------------------
-LED_COUNT = 16
+LED_COUNT = 8                       # Adafruit NeoPixel Stick #1426 (8x SK6812 RGB)
+LED_STRIP_TYPE = "WS2811_STRIP_GRB" # SK6812 RGB / WS2812B. RGBW stick: "SK6812_STRIP_GRBW"
 LED_PIN = 18                        # GPIO 18 / PWM0  (requires dtparam=audio=off)
 LED_FREQ_HZ = 800_000
 LED_DMA = 10
-LED_INVERT = False                  # 74AHCT125 is non-inverting
+LED_INVERT = False                  # TXS0108E / 74AHCT125 are non-inverting
 LED_CHANNEL = 0
 LED_BRIGHTNESS = 64                 # applied in software (see shift_lights.py)
-LED_BOOST_BRIGHTNESS = 160          # "high intensity" blue-flag corners
+LED_BOOST_BRIGHTNESS = 160          # "high intensity" blue-flag corner LEDs
 LED_UPDATE_HZ = 100                 # >= 2x the 20 Hz limiter flash
 
 LIMITER_FLASH_HZ = 20
