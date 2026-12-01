@@ -63,7 +63,7 @@ It checks, in order, and prints OK / WARN / FAIL for each:
 
 `--check` runs steps 1–4 only. `--no-wait` skips waiting for the bridge.
 
-**Stopping.** Closing the windowed dash (Esc, Q or Ctrl+C) stops everything and switches the LEDs off. The `ddu` service is separate: it starts at every boot and systemd restarts it if its process is killed. To stop all of it, service included:
+**Stopping.** Hold the round ✕ button in the bottom-right corner of the dash for one second (a short tap does nothing, so it can't be hit by accident while driving), or press Esc / Q / Ctrl+C. Either stops everything and switches the LEDs off; when the dash runs as the `ddu` service, the service stays stopped until the next boot or `sudo systemctl start ddu`. The `ddu` service is separate: it starts at every boot and systemd restarts it if its process is killed. To stop all of it, service included:
 ```bash
 bash /opt/ddu/tools/ddu_start.sh --stop
 ```

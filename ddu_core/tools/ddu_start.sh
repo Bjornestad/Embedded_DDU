@@ -148,7 +148,7 @@ fi
 if [ -n "${WAYLAND_DISPLAY:-}" ]; then
   if [ "$VIEW" = "--fullscreen" ]; then
     echo "        Desktop session found: running the dash full screen."
-    echo "        Quit with Esc or Q on a keyboard, or Ctrl+C in this terminal."
+    echo "        Quit: hold the X button (bottom-right) for 1 s, press Esc/Q, or Ctrl+C here."
   else
     echo "        Desktop session found: running the dash in a window (Esc, Q or Ctrl+C quits)."
   fi

@@ -88,11 +88,14 @@ def run(args) -> None:
                     counter = (counter + 1) & 0xFF
                 t.counter = counter
                 if can_tx:
+                    # 0x101 and 0x102 go out on different ticks, so at most two
+                    # frames arrive back to back: the MCP2515 only buffers two.
                     can_tx.send(CAN_ID_PHYSICS, t)
-                    if tick % ENGINE_DIV == 0:
+                    if tick % ENGINE_DIV == ENGINE_DIV // 2:
                         can_tx.send(CAN_ID_ENGINE, t)
-                    if tick % TYRES_DIV == 0:
+                    if tick % TYRES_DIV == 1:
                         can_tx.send(CAN_ID_TYRES, t)
+                    can_tx.drain()
                 if udp_tx:
                     udp_tx.send(t)
                 tick += 1
@@ -100,9 +103,11 @@ def run(args) -> None:
 
             if now - stat_t >= args.status_every:
                 hz = stat_ticks / (now - stat_t)
-                log.info("%-13s %5.1f Hz | CAN sent %d err %d | UDP sent %d err %d%s",
+                log.info("%-13s %5.1f Hz | CAN sent %d on-bus %s err %d | UDP sent %d err %d%s",
                          active.name if active else "waiting", hz,
-                         can_tx.sent if can_tx else 0, can_tx.errors if can_tx else 0,
+                         can_tx.sent if can_tx else 0,
+                         can_tx.confirmed if can_tx and args.can_interface == "gs_usb" else "-",
+                         can_tx.errors if can_tx else 0,
                          udp_tx.sent if udp_tx else 0, udp_tx.errors if udp_tx else 0,
                          f" | rpm {t.rpm} gear {t.gear}" if t else "")
                 stat_t, stat_ticks = now, 0

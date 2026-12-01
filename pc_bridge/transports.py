@@ -21,6 +21,7 @@ class CanTransport:
         self.interface, self.channel, self.bitrate = interface, channel, bitrate
         self.bus = None
         self.sent = self.errors = 0
+        self.confirmed = 0      # TX echoes: frames the adapter really put on the bus
         self._retry_at = 0.0
 
     def _open(self):
@@ -53,6 +54,31 @@ class CanTransport:
             self.errors += 1
         except Exception as e:  # noqa: BLE001 - USB unplugged etc.
             log.warning("CAN bus lost (%s); reopening", e)
+            self.close()
+            self._retry_at = time.monotonic() + 2.0
+
+    def drain(self) -> None:
+        """Read back whatever the adapter has queued for the PC. Call once per tick.
+
+        gs_usb / candleLight adapters (the RH02, CANable) echo every frame back
+        to the PC once it has actually been sent and ACKed on the bus. The
+        firmware keeps those echoes in a small buffer pool (about 64 frames);
+        if the PC never reads them, the pool fills and the adapter silently
+        stops transmitting - the "about one second of data, then nothing"
+        stall. Reading them keeps the pool free, and counting them tells us
+        how many frames really reached the bus.
+        """
+        if self.bus is None:
+            return
+        try:
+            for _ in range(64):
+                msg = self.bus.recv(timeout=0.001)   # 1 ms: never block the 60 Hz loop
+                if msg is None:
+                    break
+                if not getattr(msg, "is_rx", True):
+                    self.confirmed += 1
+        except Exception as e:  # noqa: BLE001 - USB unplugged etc.
+            log.warning("CAN bus lost while reading (%s); reopening", e)
             self.close()
             self._retry_at = time.monotonic() + 2.0
 

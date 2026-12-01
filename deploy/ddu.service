@@ -10,7 +10,8 @@ WorkingDirectory=/opt/ddu
 # leading "-": a missing CAN module must not stop the dash (UDP still works)
 ExecStartPre=-/opt/ddu/deploy/can-up.sh can0 500000
 ExecStart=/opt/ddu/venv/bin/python /opt/ddu/main.py
-Restart=always
+# on-failure: restart after a crash, but not after the on-screen exit button
+Restart=on-failure
 RestartSec=2
 StandardOutput=journal
 StandardError=journal
