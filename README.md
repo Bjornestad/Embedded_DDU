@@ -63,6 +63,12 @@ It checks, in order, and prints OK / WARN / FAIL for each:
 
 `--check` runs steps 1–4 only. `--no-wait` skips waiting for the bridge.
 
+**Stopping.** Closing the windowed dash (Esc, Q or Ctrl+C) stops everything and switches the LEDs off. The `ddu` service is separate: it starts at every boot and systemd restarts it if its process is killed. To stop all of it, service included:
+```bash
+bash /opt/ddu/tools/ddu_start.sh --stop
+```
+To keep the service from starting at boot: `sudo systemctl disable ddu` (`enable` turns it back on).
+
 **On the PC**, when step 4 says "Start the bridge on the PC now":
 1. Close any old bridge or `send_test_frame.py` windows. Only one program can use the RH02 at a time.
 2. If the adapter was used in an earlier run that stalled, unplug and replug it.

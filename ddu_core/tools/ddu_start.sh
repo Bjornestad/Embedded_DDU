@@ -4,6 +4,7 @@
 #   bash /opt/ddu/tools/ddu_start.sh            check everything, then start the dash
 #   bash /opt/ddu/tools/ddu_start.sh --check    checks only, don't start the dash
 #   bash /opt/ddu/tools/ddu_start.sh --no-wait  don't wait for the PC bridge
+#   bash /opt/ddu/tools/ddu_start.sh --stop     stop everything and switch the LEDs off
 #
 # Run it WITHOUT sudo from a desktop terminal: it asks for your password itself
 # and keeps the desktop settings, so the dash can open in a window.
@@ -18,12 +19,13 @@ SYSNET=${DDU_SYSNET:-/sys/class/net}
 PY=/opt/ddu/venv/bin/python
 MAIN=/opt/ddu/main.py
 
-CHECK_ONLY=0; NO_WAIT=0
+CHECK_ONLY=0; NO_WAIT=0; STOP=0
 for a in "$@"; do
   case "$a" in
     --check) CHECK_ONLY=1 ;;
     --no-wait) NO_WAIT=1 ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    --stop) STOP=1 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
   esac
 done
 
@@ -38,6 +40,23 @@ warn() { echo "  ${Y}WARN${N}  $*"; }
 fail() { echo "  ${R}FAIL${N}  $*"; }
 step() { echo; echo "${B}$*${N}"; }
 cnt() { cat "$SYSNET/$IF/statistics/$1" 2>/dev/null || echo 0; }
+
+stop_all() {
+  systemctl stop ddu 2>/dev/null
+  pkill -f "$MAIN" 2>/dev/null && sleep 1
+  pkill -9 -f "$MAIN" 2>/dev/null
+  # Make sure the stick is dark: WS2812/SK6812 LEDs hold their last colour.
+  "$PY" -c "import sys; sys.path.insert(0, '/opt/ddu'); from actuation.shift_lights import Ws281xStrip; Ws281xStrip().clear()" 2>/dev/null
+  if pgrep -f "$MAIN" >/dev/null; then fail "a DDU process is still running: $(pgrep -af "$MAIN")"
+  else ok "DDU stopped, LEDs off"; fi
+}
+
+if [ "$STOP" -eq 1 ]; then
+  step "Stopping the DDU"
+  stop_all
+  echo "        It starts again at the next boot. To keep it off: sudo systemctl disable ddu"
+  exit 0
+fi
 
 # ---------------------------------------------------------------- 1. config
 step "1. Boot config ($CFG)"
@@ -125,12 +144,12 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
   echo "        --check given: not starting the dash"; exit 0
 fi
 if [ -n "${WAYLAND_DISPLAY:-}" ]; then
-  echo "        Desktop session found: running the dash in a window (Esc or Q quits)."
-  systemctl stop ddu 2>/dev/null
+  echo "        Desktop session found: running the dash in a window (Esc, Q or Ctrl+C quits)."
+  stop_all >/dev/null
   SDL_VIDEODRIVER=wayland "$PY" "$MAIN" --windowed
   echo
-  echo "        Dash closed. Restarting the background service."
-  systemctl start ddu
+  echo "        Dash closed. Everything is stopped and the LEDs are off."
+  echo "        Start again: bash /opt/ddu/tools/ddu_start.sh --no-wait"
 else
   echo "        No desktop session: (re)starting the ddu service on the screen."
   systemctl restart ddu

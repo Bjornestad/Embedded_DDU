@@ -29,8 +29,8 @@ LED_FREQ_HZ = 800_000
 LED_DMA = 10
 LED_INVERT = False                  # TXS0108E / 74AHCT125 are non-inverting
 LED_CHANNEL = 0
-LED_BRIGHTNESS = 64                 # applied in software (see shift_lights.py)
-LED_BOOST_BRIGHTNESS = 160          # "high intensity" blue-flag corner LEDs
+LED_BRIGHTNESS = 20                 # 0-255, applied in software. 64 was blinding up close
+LED_BOOST_BRIGHTNESS = 60           # "high intensity" blue-flag corner LEDs
 LED_UPDATE_HZ = 100                 # >= 2x the 20 Hz limiter flash
 
 LIMITER_FLASH_HZ = 20
