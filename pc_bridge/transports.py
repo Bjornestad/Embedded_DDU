@@ -27,6 +27,8 @@ class CanTransport:
         import can  # imported lazily so UDP-only use needs no python-can
         kw = dict(interface=self.interface, channel=self.channel, bitrate=self.bitrate)
         if self.interface == "gs_usb":
+            from usb_backend import ensure_libusb
+            ensure_libusb()                   # Windows: load libusb-package's DLL for pyusb
             kw["index"] = int(self.channel)   # gs_usb selects the device by index
         self.bus = can.Bus(**kw)
         log.info("CAN bus open: %s ch=%s @ %d bit/s", self.interface, self.channel, self.bitrate)
