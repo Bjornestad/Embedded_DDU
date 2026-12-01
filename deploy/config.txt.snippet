@@ -1,9 +1,10 @@
 # ---- DDU additions for /boot/firmware/config.txt (append under [all]) ----
 
 # SPI + MCP2515 (CE0 = GPIO 8, INT = GPIO 25). Set oscillator to your module's
-# crystal - most cheap blue modules are 8 MHz, some are 16 MHz.
+# crystal. The black MCP2515 + MCP2562 module in this build has a 16 MHz one
+# (marked 16M); many blue modules use 8 MHz (8000000).
 dtparam=spi=on
-dtoverlay=mcp2515-can0,oscillator=8000000,interrupt=25
+dtoverlay=mcp2515-can0,oscillator=16000000,interrupt=25
 
 # rpi_ws281x drives GPIO 18 with the PWM peripheral, which the on-board audio
 # also uses. Leaving audio on causes random LED colours / flicker.

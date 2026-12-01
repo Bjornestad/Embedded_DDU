@@ -45,6 +45,37 @@ Tap the screen (or press D) to switch to the diagnostics page.
 
 **Tests:** `pip install pytest pygame && pytest tests`
 
+## Start-up procedure (every session)
+
+The Pi runs the `ddu` service on its own at boot. This procedure checks the
+CAN chain step by step and then shows the dash.
+
+**On the Pi**, after it has booted, open a terminal and run (no `sudo`; it asks for the password itself):
+```bash
+bash /opt/ddu/tools/ddu_start.sh
+```
+It checks, in order, and prints OK / WARN / FAIL for each:
+1. the `mcp2515` line in `/boot/firmware/config.txt` (16 MHz oscillator, no `spimaxfrequency`);
+2. that `can0` exists;
+3. a self-test inside the MCP2515 (proves SPI, INT wire and driver, with no bus involved), then brings `can0` up at 500 kbit/s;
+4. traffic from the PC: it waits up to 60 s for the bridge and measures the frame rate (should be ~75 frames/s);
+5. starts the dash: in a window when run from the desktop (Wayland), otherwise by restarting the `ddu` service on the screen.
+
+`--check` runs steps 1–4 only. `--no-wait` skips waiting for the bridge.
+
+**On the PC**, when step 4 says "Start the bridge on the PC now":
+1. Close any old bridge or `send_test_frame.py` windows. Only one program can use the RH02 at a time.
+2. If the adapter was used in an earlier run that stalled, unplug and replug it.
+3. From `pc_bridge`:
+   ```
+   python bridge_main.py --source synthetic --udp-target <pi-ip>
+   ```
+   Use `--source auto` (the default) once Assetto Corsa or iRacing is running. The script prints the Pi's IP.
+
+If step 4 reports **"frames arrived, then stopped"**, replug the RH02, restart the bridge and run the script again.
+
+To install the script after pulling changes: `sudo sh deploy/install.sh` (copies `ddu_core/` to `/opt/ddu`).
+
 ## Where this deviates from the spec, and why
 
 | # | Spec says | Problem | Implemented |
@@ -57,11 +88,12 @@ Tap the screen (or press D) to switch to the diagnostics page.
 | 6 | `dtoverlay=spi-bcm2835`, `dtoverlay=waveshare-43dsi` | First is redundant with `dtparam=spi=on`; second doesn't ship with Pi OS | Removed / replaced. **Check the Waveshare wiki for your panel revision** |
 | 7 | (not mentioned) | rpi_ws281x on GPIO 18 shares the PWM block with audio, which causes flicker | `dtparam=audio=off` |
 | 8 | Tyre colours: blue <75, green 75–95, red >100 | 95–100 °C undefined | Amber |
-| 9 | `LED_BRIGHTNESS = 64` + "high-intensity" blue corners | One global brightness can't make 4 LEDs brighter than the rest | Hardware at 255, scaled in software: 64 normally, 160 for blue-flag corners |
+| 9 | `LED_BRIGHTNESS = 64` + "high-intensity" blue corners | One global brightness can't make 4 LEDs brighter than the rest | Hardware at 255, scaled in software: 64 normally, 160 for blue-flag corner LEDs |
 | 10 | Step 2: run `cansend` on the PC | can-utils doesn't exist on Windows | `pc_bridge/tools/send_test_frame.py` |
 | 11 | Step 4: measure vsync with `evtest` | evtest reads input devices, not display timing | Render FPS shown on the diagnostics screen |
 | 12 | Fuel progress bar | Tank capacity isn't transmitted | Auto-scales to highest fuel seen, or set `FUEL_TANK_L` in config.py |
 | 13 | `ExecStart=/usr/bin/python3` | rpi_ws281x isn't in apt; pip into system Python is blocked on Bookworm | venv with `--system-site-packages` (keeps apt's kmsdrm-enabled pygame) |
+| 14 | 16× WS2812B, 74AHCT125 level shifter | Build uses an 8-LED Adafruit NeoPixel Stick (#1426, SK6812 RGB) and a TXS0108E | `LED_COUNT = 8`; colour bands scale with LED count (8 LEDs: 2 green, 2 amber, 2 red, 2 blue), blue flag uses the outer LED at each end. Set `LED_COUNT` / `LED_STRIP_TYPE` in config.py for other strips |
 
 Other deliberate choices: Python + Pygame (not C++/LVGL) because it's testable off-target and fast
 enough (text surfaces are cached; static background pre-rendered). The "lock-free buffer" is a
@@ -72,10 +104,34 @@ Lap delta (mentioned in the spec's file tree) is not drawn because the protocol 
 * **AC** doesn't publish water temperature (shown as `--`) or shift-light RPMs (derived as 75/92/97 % of max RPM). AC gear is offset by one (0 = R), which is converted.
 * **iRacing** only updates tyre temperatures while in the pit box, and exposes no TC-active channel.
 
+## Wiring (as built)
+
+All signals between the Pi and the 5 V parts go through a TXS0108E (VA = 3.3 V, VB = 5 V, OE tied to 3.3 V).
+
+| Pi pin | Signal | TXS0108E | Destination |
+|---|---|---|---|
+| 17 (3.3 V) | 3.3 V | VA, OE | – |
+| 4 (5 V) | 5 V | VB | – |
+| 6 (GND) | GND | GND | – |
+| 24 (GPIO 8) | SPI CE0 | A1 → B1 | MCP2515 CS |
+| 21 (GPIO 9) | SPI MISO | A2 ← B2 | MCP2515 SO |
+| 19 (GPIO 10) | SPI MOSI | A3 → B3 | MCP2515 SI |
+| 23 (GPIO 11) | SPI SCLK | A4 → B4 | MCP2515 SCK |
+| 22 (GPIO 25) | CAN interrupt | A5 ← B5 | MCP2515 INT |
+| 12 (GPIO 18) | LED data (PWM0) | A6 → B6 | 330 Ω → NeoPixel DIN |
+| 2 (5 V) | 5 V | – | MCP2515 VCC, NeoPixel +5V |
+| 9 (GND) | GND | – | MCP2515 GND |
+| 14 (GND) | GND | – | NeoPixel GND |
+
+CAN: MCP2515 CAN_H / CAN_L to the CANable over a twisted pair, 120 Ω jumper on.
+
 ## ⚠ Hardware checks before powering up
-1. **MCP2515 at 5 V can damage the Pi.** Most blue MCP2515 + TJA1050 boards run the MCP2515 at VCC. At 5 V its SO (MISO) and INT pins drive 5 V into the Pi's 3.3 V-only GPIO 9 / 25. Either power the MCP2515 from 3.3 V with the TJA1050 kept on 5 V (requires a trace mod on most boards), or level-shift SO and INT, or use a 3.3 V-native module (MCP2515 + SN65HVD230). The 74AHCT125 in the design only shifts *up*, so it can't help here.
-2. Termination: 120 Ω at **both** ends of the bus. The CANable has its own switch/jumper, and the Pi-side J1 jumper isn't enough alone.
-3. LEDs from the Pi's 5 V pins: fine at the software-limited brightness (~0.25 A worst case). Don't raise `LED_BRIGHTNESS` to 255 on the Pi rail (~1 A full white).
+1. **CAN needs a common ground.** Connect the CANable's GND terminal to Pi ground (a third wire in the Cat6 cable). The PC and the Pi are on separate supplies, and CAN transceivers need a shared reference to work reliably.
+2. **Termination at both ends.** 120 Ω on the MCP2515 (J1 jumper) *and* on the CANable (its own switch or jumper).
+3. **MCP2515 at 5 V is safe in this build** because SO and INT reach the Pi through the TXS0108E. Never wire those two lines straight to the Pi: at 5 V they would damage GPIO 9 / 25.
+4. **The TXS0108E may not drive the LEDs reliably.** It's an auto-direction shifter with weak output drive, which suits SPI but is a known weak point for NeoPixel data. If the LEDs glitch or show wrong colours, move just the LED signal to a 74AHCT125 (or SN74HCT245) and keep SPI on the TXS0108E.
+5. **Add a 1000 µF capacitor** across the NeoPixel stick's +5V and GND. Not critical at 8 LEDs, but it protects them from power-on spikes.
+6. **LED power from the Pi's 5 V pins** is fine at the software-limited brightness (8 LEDs, ~0.15 A worst case). Don't raise `LED_BRIGHTNESS` towards 255 on the Pi rail.
 
 ## Verification plan (spec section 8) mapped to this repo
 1. `ls /dev/spidev*` and `ip link show can0` — note that the mcp2515 overlay claims CE0, so expect `spidev0.1` only (not both).
