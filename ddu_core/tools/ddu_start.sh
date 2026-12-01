@@ -5,6 +5,7 @@
 #   bash /opt/ddu/tools/ddu_start.sh --check    checks only, don't start the dash
 #   bash /opt/ddu/tools/ddu_start.sh --no-wait  don't wait for the PC bridge
 #   bash /opt/ddu/tools/ddu_start.sh --stop     stop everything and switch the LEDs off
+#   bash /opt/ddu/tools/ddu_start.sh --window   desktop: normal window instead of full screen
 #
 # Run it WITHOUT sudo from a desktop terminal: it asks for your password itself
 # and keeps the desktop settings, so the dash can open in a window.
@@ -19,13 +20,14 @@ SYSNET=${DDU_SYSNET:-/sys/class/net}
 PY=/opt/ddu/venv/bin/python
 MAIN=/opt/ddu/main.py
 
-CHECK_ONLY=0; NO_WAIT=0; STOP=0
+CHECK_ONLY=0; NO_WAIT=0; STOP=0; VIEW=--fullscreen
 for a in "$@"; do
   case "$a" in
     --check) CHECK_ONLY=1 ;;
     --no-wait) NO_WAIT=1 ;;
     --stop) STOP=1 ;;
-    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    --window) VIEW=--windowed ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
   esac
 done
 
@@ -144,9 +146,14 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
   echo "        --check given: not starting the dash"; exit 0
 fi
 if [ -n "${WAYLAND_DISPLAY:-}" ]; then
-  echo "        Desktop session found: running the dash in a window (Esc, Q or Ctrl+C quits)."
+  if [ "$VIEW" = "--fullscreen" ]; then
+    echo "        Desktop session found: running the dash full screen."
+    echo "        Quit with Esc or Q on a keyboard, or Ctrl+C in this terminal."
+  else
+    echo "        Desktop session found: running the dash in a window (Esc, Q or Ctrl+C quits)."
+  fi
   stop_all >/dev/null
-  SDL_VIDEODRIVER=wayland "$PY" "$MAIN" --windowed
+  SDL_VIDEODRIVER=wayland "$PY" "$MAIN" "$VIEW"
   echo
   echo "        Dash closed. Everything is stopped and the LEDs are off."
   echo "        Start again: bash /opt/ddu/tools/ddu_start.sh --no-wait"

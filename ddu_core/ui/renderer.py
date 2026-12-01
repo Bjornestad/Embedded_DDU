@@ -1,7 +1,8 @@
 """Pygame renderer on DRM/KMS (no X11/Wayland).
 
 On the Pi the service sets SDL_VIDEODRIVER=kmsdrm; with --windowed the dash
-opens in a normal desktop window for development. Tap the screen (or press
+opens in a normal desktop window for development, and --fullscreen fills the
+screen on top of the desktop. Tap the screen (or press
 D / Space) to toggle race <-> diagnostics, Esc/Q quits (windowed only).
 """
 from __future__ import annotations
@@ -17,7 +18,10 @@ PREVIEW_H = 36
 
 
 class Renderer:
-    def __init__(self, arbiter, led_engine, strip, windowed=False, led_preview=False):
+    def __init__(self, arbiter, led_engine, strip, windowed=False, led_preview=False,
+                 fullscreen=False):
+        if fullscreen:
+            windowed = True       # desktop video driver, but no window frame
         if not windowed:
             os.environ.setdefault("SDL_VIDEODRIVER", "kmsdrm")
         import pygame   # after SDL env vars are set
@@ -29,10 +33,10 @@ class Renderer:
         pygame.font.init()
         self.preview = led_preview
         size = (config.DISPLAY_W, config.DISPLAY_H + (PREVIEW_H if led_preview else 0))
-        flags = 0 if windowed else pygame.FULLSCREEN
+        flags = pygame.FULLSCREEN if (fullscreen or not windowed) else 0
         self.display = pygame.display.set_mode(size, flags)
         pygame.display.set_caption("DDU")
-        pygame.mouse.set_visible(windowed)
+        pygame.mouse.set_visible(windowed and not fullscreen)
         y0 = PREVIEW_H if led_preview else 0
         self.dash = self.display.subsurface((0, y0, config.DISPLAY_W, config.DISPLAY_H))
         log.info("Display %dx%d via %s", *size, pygame.display.get_driver())

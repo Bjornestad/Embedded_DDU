@@ -5,6 +5,7 @@ thread (SDL requires it).
 
   sudo python3 main.py                 # production (kmsdrm, LEDs, CAN + UDP)
   python3 main.py --windowed --no-leds --led-preview    # desktop development
+  python3 main.py --fullscreen         # full screen on top of the desktop
   python3 main.py --headless           # no display, logs status (LED/comms bring-up)
 """
 from __future__ import annotations
@@ -33,6 +34,8 @@ log = logging.getLogger("ddu")
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(description="Sim racing DDU")
     ap.add_argument("--windowed", action="store_true", help="desktop window instead of kmsdrm")
+    ap.add_argument("--fullscreen", action="store_true",
+                    help="fill the screen on top of the desktop (Esc/Q quits)")
     ap.add_argument("--headless", action="store_true", help="no display at all")
     ap.add_argument("--no-leds", action="store_true")
     ap.add_argument("--led-preview", action="store_true", help="draw LED bar above the dash")
@@ -64,6 +67,7 @@ def run_display(args, arbiter, leds, strip, stop, can_ch, udp_ch) -> None:
     while not stop.is_set():
         try:
             renderer = Renderer(arbiter, leds, strip, windowed=args.windowed,
+                                fullscreen=args.fullscreen,
                                 led_preview=args.led_preview)
         except Exception as e:  # noqa: BLE001 - pygame.error, OSError, ...
             if not warned:
