@@ -9,6 +9,8 @@ Notes:
   * AC encodes gear as 0 = R, 1 = N, 2 = 1st  ->  converted to -1/0/1.
   * Original AC does not publish water temperature -> sent as 0 ("n/a").
   * AC has no shift-light data -> window derived from maxRpm (see base.py).
+  * ABS/TC lights use physics.absInAction / tcInAction (is it intervening now).
+    physics.abs / physics.tc are only the aid settings and stay non-zero.
 """
 from __future__ import annotations
 
@@ -40,6 +42,33 @@ class SPageFilePhysics(ctypes.Structure):
         ("drs", c_float), ("tc", c_float), ("heading", c_float), ("pitch", c_float),
         ("roll", c_float), ("cgHeight", c_float), ("carDamage", c_float * 5),
         ("numberOfTyresOut", c_int), ("pitLimiterOn", c_int), ("abs", c_float),
+    ]
+
+
+class SPageFilePhysicsExt(SPageFilePhysics):
+    """Physics page up to tcInAction / absInAction (AC 1.x, later versions).
+
+    `tc` and `abs` in the base struct are the driver's aid SETTINGS (0..1),
+    not activity, so they are non-zero whenever the aid is switched on. The
+    "is it intervening right now" flags only exist further into the page.
+    """
+    _pack_ = 4
+    _fields_ = [
+        ("kersCharge", c_float), ("kersInput", c_float), ("autoShifterOn", c_int),
+        ("rideHeight", c_float * 2), ("turboBoost", c_float), ("ballast", c_float),
+        ("airDensity", c_float), ("airTemp", c_float), ("roadTemp", c_float),
+        ("localAngularVel", c_float * 3), ("finalFF", c_float), ("performanceMeter", c_float),
+        ("engineBrake", c_int), ("ersRecoveryLevel", c_int), ("ersPowerLevel", c_int),
+        ("ersHeatCharging", c_int), ("ersIsCharging", c_int), ("kersCurrentKJ", c_float),
+        ("drsAvailable", c_int), ("drsEnabled", c_int), ("brakeTemp", c_float * 4),
+        ("clutch", c_float), ("tyreTempI", c_float * 4), ("tyreTempM", c_float * 4),
+        ("tyreTempO", c_float * 4), ("isAIControlled", c_int),
+        ("tyreContactPoint", c_float * 12), ("tyreContactNormal", c_float * 12),
+        ("tyreContactHeading", c_float * 12), ("brakeBias", c_float),
+        ("localVelocity", c_float * 3), ("P2PActivations", c_int), ("P2PStatus", c_int),
+        ("currentMaxRpm", c_int), ("mz", c_float * 4), ("fx", c_float * 4),
+        ("fy", c_float * 4), ("slipRatio", c_float * 4), ("slipAngle", c_float * 4),
+        ("tcInAction", c_int), ("absInAction", c_int),
     ]
 
 
@@ -80,14 +109,23 @@ class AssettoCorsaProvider(Provider):
 
     def __init__(self):
         self._maps = None
+        self._physics_cls = SPageFilePhysicsExt
         self._static: Optional[SPageFileStatic] = None
         self._static_t = 0.0
 
     def _open(self):
         # Opening by tag name attaches to AC's mapping (or creates an empty one
         # that AC will reuse when it starts) - liveness is judged by `status`.
+        # Older AC versions publish a shorter physics page; mapping more than
+        # exists fails, so fall back to the base struct (no ABS/TC activity).
+        try:
+            physics = mmap.mmap(-1, ctypes.sizeof(SPageFilePhysicsExt), "Local\\acpmf_physics")
+            self._physics_cls = SPageFilePhysicsExt
+        except OSError:
+            physics = mmap.mmap(-1, ctypes.sizeof(SPageFilePhysics), "Local\\acpmf_physics")
+            self._physics_cls = SPageFilePhysics
         return {
-            "physics": mmap.mmap(-1, ctypes.sizeof(SPageFilePhysics), "Local\\acpmf_physics"),
+            "physics": physics,
             "graphics": mmap.mmap(-1, ctypes.sizeof(SPageFileGraphic), "Local\\acpmf_graphics"),
             "static": mmap.mmap(-1, ctypes.sizeof(SPageFileStatic), "Local\\acpmf_static"),
         }
@@ -110,7 +148,7 @@ class AssettoCorsaProvider(Provider):
         g = SPageFileGraphic.from_buffer_copy(self._maps["graphics"])
         if g.status == AC_OFF:
             return None
-        p = SPageFilePhysics.from_buffer_copy(self._maps["physics"])
+        p = self._physics_cls.from_buffer_copy(self._maps["physics"])
         now = time.monotonic()
         if self._static is None or now - self._static_t > 2.0:   # car can change
             self._static = SPageFileStatic.from_buffer_copy(self._maps["static"])
@@ -125,9 +163,9 @@ class AssettoCorsaProvider(Provider):
             flags |= FLAG_BLUE
         if p.pitLimiterOn:
             flags |= FLAG_PIT_LIMITER
-        if p.abs > 0.0:      # "ABS in action" level
+        if getattr(p, "absInAction", 0):     # ABS intervening right now
             flags |= FLAG_ABS
-        if p.tc > 0.0:       # "TC in action" level
+        if getattr(p, "tcInAction", 0):      # TC cutting power right now
             flags |= FLAG_TC
 
         return TelemetryData(

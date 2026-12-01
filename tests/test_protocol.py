@@ -64,3 +64,38 @@ def test_ac_struct_layouts():
     assert SPageFileGraphic.flag.offset == 268
     assert SPageFileStatic.maxRpm.offset == 412
     assert ctypes.sizeof(SPageFileStatic) == 420
+
+
+def test_ac_in_action_flag_offsets():
+    from providers.ac_provider import SPageFilePhysics, SPageFilePhysicsExt
+    assert ctypes.sizeof(SPageFilePhysics) == 256          # ends right after `abs`
+    assert SPageFilePhysicsExt.isAIControlled.offset == 416
+    assert SPageFilePhysicsExt.brakeBias.offset == 564
+    assert SPageFilePhysicsExt.tcInAction.offset == 672
+    assert SPageFilePhysicsExt.absInAction.offset == 676
+
+
+def test_ac_flags_use_activity_not_settings():
+    from protocol import FLAG_ABS, FLAG_TC
+    from providers import ac_provider as ac
+
+    class Page(bytearray):
+        def close(self):
+            pass
+
+    def page(cls, **fields):
+        obj = cls()
+        for k, v in fields.items():
+            setattr(obj, k, v)
+        return Page(bytes(obj))
+
+    prov = ac.AssettoCorsaProvider()
+    graphics = page(ac.SPageFileGraphic, status=2)
+    static = page(ac.SPageFileStatic, maxRpm=9000)
+    # aids switched on (settings > 0) but not intervening
+    prov._maps = {"physics": page(ac.SPageFilePhysicsExt, abs=0.6, tc=0.4, rpms=900, gear=1),
+                  "graphics": graphics, "static": static}
+    assert prov.read().flags & (FLAG_ABS | FLAG_TC) == 0
+    # now actually intervening
+    prov._maps["physics"] = page(ac.SPageFilePhysicsExt, abs=0.6, tc=0.4, absInAction=1, tcInAction=1)
+    assert prov.read().flags & (FLAG_ABS | FLAG_TC) == FLAG_ABS | FLAG_TC
