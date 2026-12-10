@@ -104,7 +104,6 @@ To install the script after pulling changes: `sudo sh deploy/install.sh` (copies
 | 12 | Fuel progress bar | Tank capacity isn't transmitted | Auto-scales to highest fuel seen, or set `FUEL_TANK_L` in config.py |
 | 13 | `ExecStart=/usr/bin/python3` | rpi_ws281x isn't in apt; pip into system Python is blocked on Bookworm | venv with `--system-site-packages` (keeps apt's kmsdrm-enabled pygame) |
 | 14 | 16× WS2812B, 74AHCT125 level shifter | Build uses an 8-LED Adafruit NeoPixel Stick (#1426, SK6812 RGB), driven straight from GPIO 18 through 330 Ω (no level shifter needed on a short wire) | `LED_COUNT = 8`; colour bands scale with LED count (8 LEDs: 2 green, 2 amber, 2 red, 2 blue), blue flag uses the outer LED at each end. Set `LED_COUNT` / `LED_STRIP_TYPE` in config.py for other strips |
-
 | 15 | MCP2515 + TJA1050 module at 5 V, behind a level shifter | 5 V SO/INT would damage the Pi's 3.3 V GPIOs, and the TXS0108E level shifter never got the MCP2515 to initialise (`error -110`) | Black MCP2515 + MCP2562 module with split supply: logic (`VCC`) at 3.3 V wired straight to the Pi, transceiver (`VCC1`) at 5 V. No level shifter on the CAN path |
 
 Other deliberate choices: Python + Pygame (not C++/LVGL) because it's testable off-target and fast
@@ -143,7 +142,7 @@ No level shifter: the MCP2515 module's logic runs at 3.3 V straight from the Pi,
 
 Boot config (`deploy/config.txt.snippet`): `oscillator=16000000` for this module's 16 MHz crystal (marked `16M`).
 
-## ⚠ Hardware checks before powering up
+## Hardware checks before powering up
 1. **Check the module's supply pins (board unpowered, continuity mode).** `VCC1` must beep to MCP2562 pin 3 (VDD), and `VCC` must beep to MCP2562 pin 5 (VIO) and to the MCP2515's supply. `VCC` and `VCC1` must *not* beep to each other. If VIO were on `VCC1`, the transceiver would push 5 V into the 3.3 V logic. Repeat this on any replacement module.
 2. **Never put 5 V on `VCC`.** SO and INT would then swing to 5 V and damage GPIO 9 / 25.
 3. **CAN needs a common ground.** Wire 11 connects the RH02's GND terminal to Pi ground. The PC and the Pi are on separate supplies, and CAN transceivers need a shared reference.
