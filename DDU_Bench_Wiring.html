@@ -1,0 +1,478 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>DDU Bench Wiring</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one bench sheet. Pin map, then stage 1 (CAN) and stage 2 (LEDs), each a schematic over its wire checklist. */
+:root {
+  --bg: #f3f5f7; --panel: #ffffff; --fg: #1a2230; --muted: #5b6678; --line: #cfd6df;
+  --accent: #0d6b86; --warn-bg: #fff4e0; --warn-fg: #7a4a00; --ok-bg: #e7f5ee; --ok-fg: #1d5e3c;
+  --board: #eef2f6; --pin-idle: #dde3ea;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11161d; --panel: #18202a; --fg: #e6ebf2; --muted: #9aa6b6; --line: #2d3846;
+  --accent: #5cc3e0; --warn-bg: #3a2a10; --warn-fg: #ffd28a; --ok-bg: #12301f; --ok-fg: #9fe0bb;
+  --board: #1f2935; --pin-idle: #2c3744; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11161d; --panel: #18202a; --fg: #e6ebf2; --muted: #9aa6b6; --line: #2d3846;
+  --accent: #5cc3e0; --warn-bg: #3a2a10; --warn-fg: #ffd28a; --ok-bg: #12301f; --ok-fg: #9fe0bb;
+  --board: #1f2935; --pin-idle: #2c3744; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 56px; }
+main { max-width: 1120px; margin: 0 auto; display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 2rem; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); }
+.eyebrow { font: 600 .72rem/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+section { display: grid; gap: 14px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 12px; min-width: 0; }
+.scroll { overflow-x: auto; }
+.scroll svg { display: block; min-width: 860px; width: 100%; height: auto; }
+.callouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.callout { border-radius: 10px; padding: 14px 16px; display: grid; gap: 6px; min-width: 0; }
+.callout.warn { background: var(--warn-bg); color: var(--warn-fg); }
+.callout.ok { background: var(--ok-bg); color: var(--ok-fg); }
+.callout h3 { font-size: .98rem; }
+.callout p { font-size: .92rem; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th { text-align: left; font: 600 .72rem/1 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); }
+td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+td.n { font: 600 .85rem var(--f-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+td.note { color: var(--muted); font-size: .85rem; }
+tr:has(input:checked) td:not(:first-child) { opacity: .45; text-decoration: line-through; }
+input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sw { display: inline-block; width: 26px; height: 8px; border-radius: 4px; vertical-align: middle; }
+pre { margin: 0; background: var(--board); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font: .85rem/1.6 var(--f-mono); }
+code { font-family: var(--f-mono); font-size: .88em; }
+ol, ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 6px; max-width: 72ch; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+.tag { font: 600 .7rem/1 var(--f-mono); letter-spacing: .05em; text-transform: uppercase; padding: 4px 8px; border-radius: 99px; background: var(--board); color: var(--muted); justify-self: start; }
+.tag.rec { background: var(--ok-bg); color: var(--ok-fg); }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+button { font: 500 .85rem var(--f-body); background: transparent; color: var(--accent); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+
+/* SVG */
+svg .bd { fill: var(--board); stroke: var(--line); stroke-width: 1.5; }
+svg .bt { fill: var(--fg); font: 700 15px var(--f-display); }
+svg .bs { fill: var(--muted); font: 12px var(--f-body); }
+svg .pl { fill: var(--fg); font: 12.5px var(--f-mono); }
+svg .pd { stroke: var(--panel); stroke-width: 2; }
+svg .nb { fill: var(--panel); stroke: var(--fg); stroke-width: 1.5; }
+svg .nt { fill: var(--fg); font: 600 11px var(--f-mono); }
+svg .hdr { fill: var(--board); stroke: var(--line); }
+svg .hpn { fill: var(--pin-idle); }
+svg .hpt { fill: var(--muted); font: 12px var(--f-mono); }
+svg .hpu { fill: #ffffff; font: 700 13px var(--f-mono); }
+svg .px { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
+svg .res { fill: #d9b98c; stroke: #7a5a2e; stroke-width: 1.5; }
+svg .cap { stroke: var(--fg); stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<main>
+  <header style="display:grid; gap:8px">
+    <span class="eyebrow">Embedded DDU · Raspberry Pi 4B</span>
+    <h1>DDU Bench Wiring</h1>
+    <p class="lede">Native 3.3 V CAN with the black MCP2515 module (MCP2562 transceiver on board) and the RH02 adapter. No level shifter and no SN65HVD230 needed. Build stage 1, get <code>can0</code> up, then add the LED stick. Tick each wire off as you go; the ticks stay in this browser.</p>
+  </header>
+
+  <section>
+    <h2>Check before you start</h2>
+    <div class="callouts">
+      <div class="callout warn">
+        <h3>VCC = 3.3 V, VCC1 = 5 V on this board</h3>
+        <p>Measured: <b>VCC1</b> goes to MCP2562 pin 3 (transceiver supply), <b>VCC</b> to the MCP2515. Before powering on, check MCP2562 pin 5 (VIO, top row right) beeps to <b>VCC</b>. If it beeps to VCC1 instead, stop: the transceiver would send 5 V into the 3.3 V MCP2515.</p>
+      </div>
+      <div class="callout warn">
+        <h3>The crystal is 16 MHz</h3>
+        <p>It reads <code>16M</code>, so the overlay needs <code>oscillator=16000000</code>. With 8000000 the chip still initialises, but CAN runs at half the bitrate and never talks to the RH02.</p>
+      </div>
+      <div class="callout warn">
+        <h3>Move the termination jumper to ON</h3>
+        <p>The 120 Ω jumper next to CANH/CANL sits on OFF in your photo. Set it to ON, and the RH02's R120 switch on too: one terminator at each end of the bus.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Pin map</h2>
+    <div class="panel scroll"><svg viewBox="0 0 1010 150" role="img" aria-label="Raspberry Pi 40-pin header with used pins coloured">
+<rect x="8" y="22" width="994" height="106" rx="8" class="hdr"/>
+<circle cx="33" cy="100" r="17" class="hpn"/>
+<text x="33" y="105" class="hpt" text-anchor="middle">1</text>
+<circle cx="33" cy="50" r="17" fill="#e03131"/>
+<text x="33" y="55" class="hpu" text-anchor="middle">2</text>
+<circle cx="81" cy="100" r="17" class="hpn"/>
+<text x="81" y="105" class="hpt" text-anchor="middle">3</text>
+<circle cx="81" cy="50" r="17" fill="#e03131"/>
+<text x="81" y="55" class="hpu" text-anchor="middle">4</text>
+<circle cx="129" cy="100" r="17" class="hpn"/>
+<text x="129" y="105" class="hpt" text-anchor="middle">5</text>
+<circle cx="129" cy="50" r="17" class="hpn"/>
+<text x="129" y="55" class="hpt" text-anchor="middle">6</text>
+<circle cx="177" cy="100" r="17" class="hpn"/>
+<text x="177" y="105" class="hpt" text-anchor="middle">7</text>
+<circle cx="177" cy="50" r="17" class="hpn"/>
+<text x="177" y="55" class="hpt" text-anchor="middle">8</text>
+<circle cx="225" cy="100" r="17" fill="#1f2328"/>
+<text x="225" y="105" class="hpu" text-anchor="middle">9</text>
+<circle cx="225" cy="50" r="17" class="hpn"/>
+<text x="225" y="55" class="hpt" text-anchor="middle">10</text>
+<circle cx="273" cy="100" r="17" class="hpn"/>
+<text x="273" y="105" class="hpt" text-anchor="middle">11</text>
+<circle cx="273" cy="50" r="17" fill="#e05aa8"/>
+<text x="273" y="55" class="hpu" text-anchor="middle">12</text>
+<circle cx="321" cy="100" r="17" class="hpn"/>
+<text x="321" y="105" class="hpt" text-anchor="middle">13</text>
+<circle cx="321" cy="50" r="17" fill="#1f2328"/>
+<text x="321" y="55" class="hpu" text-anchor="middle">14</text>
+<circle cx="369" cy="100" r="17" class="hpn"/>
+<text x="369" y="105" class="hpt" text-anchor="middle">15</text>
+<circle cx="369" cy="50" r="17" class="hpn"/>
+<text x="369" y="55" class="hpt" text-anchor="middle">16</text>
+<circle cx="417" cy="100" r="17" fill="#f08a24"/>
+<text x="417" y="105" class="hpu" text-anchor="middle">17</text>
+<circle cx="417" cy="50" r="17" class="hpn"/>
+<text x="417" y="55" class="hpt" text-anchor="middle">18</text>
+<circle cx="465" cy="100" r="17" fill="#2f9e44"/>
+<text x="465" y="105" class="hpu" text-anchor="middle">19</text>
+<circle cx="465" cy="50" r="17" class="hpn"/>
+<text x="465" y="55" class="hpt" text-anchor="middle">20</text>
+<circle cx="513" cy="100" r="17" fill="#e5b800"/>
+<text x="513" y="105" class="hpu" text-anchor="middle">21</text>
+<circle cx="513" cy="50" r="17" fill="#8e44c9"/>
+<text x="513" y="55" class="hpu" text-anchor="middle">22</text>
+<circle cx="561" cy="100" r="17" fill="#8b5a2b"/>
+<text x="561" y="105" class="hpu" text-anchor="middle">23</text>
+<circle cx="561" cy="50" r="17" fill="#2f6fde"/>
+<text x="561" y="55" class="hpu" text-anchor="middle">24</text>
+<circle cx="609" cy="100" r="17" fill="#1f2328"/>
+<text x="609" y="105" class="hpu" text-anchor="middle">25</text>
+<circle cx="609" cy="50" r="17" class="hpn"/>
+<text x="609" y="55" class="hpt" text-anchor="middle">26</text>
+<circle cx="657" cy="100" r="17" class="hpn"/>
+<text x="657" y="105" class="hpt" text-anchor="middle">27</text>
+<circle cx="657" cy="50" r="17" class="hpn"/>
+<text x="657" y="55" class="hpt" text-anchor="middle">28</text>
+<circle cx="705" cy="100" r="17" class="hpn"/>
+<text x="705" y="105" class="hpt" text-anchor="middle">29</text>
+<circle cx="705" cy="50" r="17" class="hpn"/>
+<text x="705" y="55" class="hpt" text-anchor="middle">30</text>
+<circle cx="753" cy="100" r="17" class="hpn"/>
+<text x="753" y="105" class="hpt" text-anchor="middle">31</text>
+<circle cx="753" cy="50" r="17" class="hpn"/>
+<text x="753" y="55" class="hpt" text-anchor="middle">32</text>
+<circle cx="801" cy="100" r="17" class="hpn"/>
+<text x="801" y="105" class="hpt" text-anchor="middle">33</text>
+<circle cx="801" cy="50" r="17" class="hpn"/>
+<text x="801" y="55" class="hpt" text-anchor="middle">34</text>
+<circle cx="849" cy="100" r="17" class="hpn"/>
+<text x="849" y="105" class="hpt" text-anchor="middle">35</text>
+<circle cx="849" cy="50" r="17" class="hpn"/>
+<text x="849" y="55" class="hpt" text-anchor="middle">36</text>
+<circle cx="897" cy="100" r="17" class="hpn"/>
+<text x="897" y="105" class="hpt" text-anchor="middle">37</text>
+<circle cx="897" cy="50" r="17" class="hpn"/>
+<text x="897" y="55" class="hpt" text-anchor="middle">38</text>
+<circle cx="945" cy="100" r="17" class="hpn"/>
+<text x="945" y="105" class="hpt" text-anchor="middle">39</text>
+<circle cx="945" cy="50" r="17" class="hpn"/>
+<text x="945" y="55" class="hpt" text-anchor="middle">40</text>
+<text x="12" y="146" class="bs">◀ SD card side</text>
+<text x="998" y="146" class="bs" text-anchor="end">USB / Ethernet side ▶</text>
+<text x="12" y="14" class="bs">Even pins (2–40) on the outer row, odd pins (1–39) on the inner row</text>
+</svg></div>
+    <p class="lede">Numbers inside coloured pins are Pi pin numbers. The wire numbers are in the tables below.</p>
+  </section>
+
+  <section>
+    <span class="eyebrow">Stage 1</span>
+    <h2>CAN: Pi → MCP2515 module → RH02</h2>
+    <div class="panel scroll"><svg viewBox="0 0 1080 480" role="img" aria-label="Stage 1 CAN wiring diagram"><g transform="translate(0,40)">
+<rect x="20" y="-8" width="220" height="438" rx="10" class="bd"/><text x="130.0" y="16" class="bt" text-anchor="middle">Raspberry Pi 4B</text><text x="130.0" y="34" class="bs" text-anchor="middle">40-pin header</text>
+<rect x="430" y="-8" width="260" height="390" rx="10" class="bd"/><text x="560.0" y="16" class="bt" text-anchor="middle">MCP2515 CAN Module</text><text x="560.0" y="34" class="bs" text-anchor="middle">black board · MCP2562 on board</text>
+<rect x="880" y="90" width="180" height="180" rx="10" class="bd"/><text x="970.0" y="114" class="bt" text-anchor="middle">RH02</text><text x="970.0" y="132" class="bs" text-anchor="middle">USB-to-CAN · R120 on</text>
+<polyline points="240,70 430,70" fill="none" stroke="#f08a24" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,110 430,110" fill="none" stroke="#e03131" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,150 430,150" fill="none" stroke="#1f2328" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,190 430,190" fill="none" stroke="#2f6fde" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,230 430,230" fill="none" stroke="#8b5a2b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,270 430,270" fill="none" stroke="#2f9e44" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,310 430,310" fill="none" stroke="#e5b800" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,350 430,350" fill="none" stroke="#8e44c9" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="690,150 880,150" fill="none" stroke="#2f6fde" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="690,230 880,230" fill="none" stroke="#9db7e8" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="785" y="196" class="bs" text-anchor="middle">twisted pair</text>
+<polyline points="240,400 840,400 840,190 880,190" fill="none" stroke="#1f2328" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="228" y="74" class="pl" text-anchor="end">Pin 17 · 3.3 V</text>
+<circle cx="240" cy="70" r="6" fill="#f08a24" class="pd"/>
+<text x="442" y="74" class="pl" text-anchor="start">VCC</text>
+<circle cx="430" cy="70" r="6" fill="#f08a24" class="pd"/>
+<text x="228" y="114" class="pl" text-anchor="end">Pin 2 · 5 V</text>
+<circle cx="240" cy="110" r="6" fill="#e03131" class="pd"/>
+<text x="442" y="114" class="pl" text-anchor="start">VCC1</text>
+<circle cx="430" cy="110" r="6" fill="#e03131" class="pd"/>
+<text x="228" y="154" class="pl" text-anchor="end">Pin 9 · GND</text>
+<circle cx="240" cy="150" r="6" fill="#1f2328" class="pd"/>
+<text x="442" y="154" class="pl" text-anchor="start">GND</text>
+<circle cx="430" cy="150" r="6" fill="#1f2328" class="pd"/>
+<text x="228" y="194" class="pl" text-anchor="end">Pin 24 · GPIO 8 · CE0</text>
+<circle cx="240" cy="190" r="6" fill="#2f6fde" class="pd"/>
+<text x="442" y="194" class="pl" text-anchor="start">CS</text>
+<circle cx="430" cy="190" r="6" fill="#2f6fde" class="pd"/>
+<text x="228" y="234" class="pl" text-anchor="end">Pin 23 · GPIO 11 · SCLK</text>
+<circle cx="240" cy="230" r="6" fill="#8b5a2b" class="pd"/>
+<text x="442" y="234" class="pl" text-anchor="start">SCK</text>
+<circle cx="430" cy="230" r="6" fill="#8b5a2b" class="pd"/>
+<text x="228" y="274" class="pl" text-anchor="end">Pin 19 · GPIO 10 · MOSI</text>
+<circle cx="240" cy="270" r="6" fill="#2f9e44" class="pd"/>
+<text x="442" y="274" class="pl" text-anchor="start">SI</text>
+<circle cx="430" cy="270" r="6" fill="#2f9e44" class="pd"/>
+<text x="228" y="314" class="pl" text-anchor="end">Pin 21 · GPIO 9 · MISO</text>
+<circle cx="240" cy="310" r="6" fill="#e5b800" class="pd"/>
+<text x="442" y="314" class="pl" text-anchor="start">SO</text>
+<circle cx="430" cy="310" r="6" fill="#e5b800" class="pd"/>
+<text x="228" y="354" class="pl" text-anchor="end">Pin 22 · GPIO 25</text>
+<circle cx="240" cy="350" r="6" fill="#8e44c9" class="pd"/>
+<text x="442" y="354" class="pl" text-anchor="start">INT</text>
+<circle cx="430" cy="350" r="6" fill="#8e44c9" class="pd"/>
+<text x="228" y="404" class="pl" text-anchor="end">Pin 25 · GND</text>
+<circle cx="240" cy="400" r="6" fill="#1f2328" class="pd"/>
+<text x="678" y="154" class="pl" text-anchor="end">CANH</text>
+<circle cx="690" cy="150" r="6" fill="#2f6fde" class="pd"/>
+<text x="678" y="234" class="pl" text-anchor="end">CANL</text>
+<circle cx="690" cy="230" r="6" fill="#9db7e8" class="pd"/>
+<text x="892" y="154" class="pl" text-anchor="start">CANH</text>
+<circle cx="880" cy="150" r="6" fill="#2f6fde" class="pd"/>
+<text x="892" y="194" class="pl" text-anchor="start">GND</text>
+<circle cx="880" cy="190" r="6" fill="#1f2328" class="pd"/>
+<text x="892" y="234" class="pl" text-anchor="start">CANL</text>
+<circle cx="880" cy="230" r="6" fill="#9db7e8" class="pd"/>
+<text x="678" y="290" class="bs" text-anchor="end">crystal: 16 MHz</text>
+<text x="678" y="308" class="bs" text-anchor="end">termination jumper: ON</text>
+<text x="678" y="326" class="bs" text-anchor="end">VCC = logic · VCC1 = transceiver</text>
+<circle cx="335" cy="70" r="10" class="nb"/><text x="335" y="74" class="nt" text-anchor="middle">1</text>
+<circle cx="335" cy="110" r="10" class="nb"/><text x="335" y="114" class="nt" text-anchor="middle">2</text>
+<circle cx="335" cy="150" r="10" class="nb"/><text x="335" y="154" class="nt" text-anchor="middle">3</text>
+<circle cx="335" cy="190" r="10" class="nb"/><text x="335" y="194" class="nt" text-anchor="middle">4</text>
+<circle cx="335" cy="230" r="10" class="nb"/><text x="335" y="234" class="nt" text-anchor="middle">5</text>
+<circle cx="335" cy="270" r="10" class="nb"/><text x="335" y="274" class="nt" text-anchor="middle">6</text>
+<circle cx="335" cy="310" r="10" class="nb"/><text x="335" y="314" class="nt" text-anchor="middle">7</text>
+<circle cx="335" cy="350" r="10" class="nb"/><text x="335" y="354" class="nt" text-anchor="middle">8</text>
+<circle cx="785" cy="150" r="10" class="nb"/><text x="785" y="154" class="nt" text-anchor="middle">9</text>
+<circle cx="785" cy="230" r="10" class="nb"/><text x="785" y="234" class="nt" text-anchor="middle">10</text>
+<circle cx="600" cy="400" r="10" class="nb"/><text x="600" y="404" class="nt" text-anchor="middle">11</text>
+</g></svg></div>
+    <div class="panel">
+      <div class="row"><h3>Wire checklist</h3><button type="button" data-reset="1">Clear ticks</button></div>
+      <div class="scroll"><table>
+        <thead><tr><th></th><th>#</th><th>Colour</th><th>From</th><th>To</th><th>Note</th></tr></thead>
+        <tbody><tr><td><input type="checkbox" id="w1" aria-label="Wire 1 done"></td><td class="n">1</td><td><span class="sw" style="background:#f08a24"></span></td><td>Pin 17 · 3.3 V</td><td>Module VCC</td><td class="note">logic supply: MCP2515 (measured)</td></tr>
+<tr><td><input type="checkbox" id="w2" aria-label="Wire 2 done"></td><td class="n">2</td><td><span class="sw" style="background:#e03131"></span></td><td>Pin 2 · 5 V</td><td>Module VCC1</td><td class="note">MCP2562 pin 3, needs 5 V (measured)</td></tr>
+<tr><td><input type="checkbox" id="w3" aria-label="Wire 3 done"></td><td class="n">3</td><td><span class="sw" style="background:#1f2328"></span></td><td>Pin 9 · GND</td><td>Module GND</td><td class="note"></td></tr>
+<tr><td><input type="checkbox" id="w4" aria-label="Wire 4 done"></td><td class="n">4</td><td><span class="sw" style="background:#2f6fde"></span></td><td>Pin 24 · GPIO 8 (CE0)</td><td>Module CS</td><td class="note"></td></tr>
+<tr><td><input type="checkbox" id="w5" aria-label="Wire 5 done"></td><td class="n">5</td><td><span class="sw" style="background:#8b5a2b"></span></td><td>Pin 23 · GPIO 11 (SCLK)</td><td>Module SCK</td><td class="note"></td></tr>
+<tr><td><input type="checkbox" id="w6" aria-label="Wire 6 done"></td><td class="n">6</td><td><span class="sw" style="background:#2f9e44"></span></td><td>Pin 19 · GPIO 10 (MOSI)</td><td>Module SI</td><td class="note">Pi out → chip in</td></tr>
+<tr><td><input type="checkbox" id="w7" aria-label="Wire 7 done"></td><td class="n">7</td><td><span class="sw" style="background:#e5b800"></span></td><td>Pin 21 · GPIO 9 (MISO)</td><td>Module SO</td><td class="note">chip out → Pi in</td></tr>
+<tr><td><input type="checkbox" id="w8" aria-label="Wire 8 done"></td><td class="n">8</td><td><span class="sw" style="background:#8e44c9"></span></td><td>Pin 22 · GPIO 25</td><td>Module INT</td><td class="note"></td></tr>
+<tr><td><input type="checkbox" id="w9" aria-label="Wire 9 done"></td><td class="n">9</td><td><span class="sw" style="background:#2f6fde"></span></td><td>Module CANH</td><td>RH02 CANH</td><td class="note">twist 9 + 10 together</td></tr>
+<tr><td><input type="checkbox" id="w10" aria-label="Wire 10 done"></td><td class="n">10</td><td><span class="sw" style="background:#9db7e8"></span></td><td>Module CANL</td><td>RH02 CANL</td><td class="note"></td></tr>
+<tr><td><input type="checkbox" id="w11" aria-label="Wire 11 done"></td><td class="n">11</td><td><span class="sw" style="background:#1f2328"></span></td><td>Pin 25 · GND</td><td>RH02 GND</td><td class="note">middle terminal</td></tr></tbody>
+      </table></div>
+    </div>
+
+    <div class="two">
+      <div class="panel">
+        <h3>Before powering on</h3>
+        <ol>
+          <li>Continuity: MCP2562 pin 5 ↔ VCC beeps, and VCC ↔ VCC1 does not.</li>
+          <li>Pi unplugged, RH02 unplugged. Measure between the CANH and CANL screws: about <b>60 Ω</b> means both terminators are on. About 120 Ω means one is still off.</li>
+          <li>RH02 BOOT switch: the board's documentation says having it <b>down</b> while plugging in enters the firmware-update bootloader. If Windows shows it as <i>STM32 BOOTLOADER</i>, flip it and replug.</li>
+        </ol>
+      </div>
+      <div class="panel">
+        <h3>Pi config</h3>
+        <p>In <code>/boot/firmware/config.txt</code>, under <code>[all]</code>, replacing the old mcp2515 line:</p>
+        <pre>dtparam=spi=on
+dtoverlay=mcp2515-can0,oscillator=16000000,interrupt=25,spimaxfrequency=1000000</pre>
+        <p>Once it works, try removing <code>spimaxfrequency</code>: direct wires should handle the default 10 MHz. In the project, update <code>deploy/config.txt.snippet</code> the same way so a reinstall keeps it.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Check that it works</h3>
+      <pre>sudo reboot
+dmesg | grep -i mcp251     # want: "MCP2515 successfully initialized", no -110
+ip link show can0          # should now exist
+sudo systemctl stop ddu
+sudo ip link set can0 up type can bitrate 500000 restart-ms 100
+candump can0</pre>
+      <p>Then on the PC, from <code>pc_bridge</code>: <code>python tools\send_test_frame.py</code>. If the RH02 shows up as a COM port in Device Manager it runs slcan firmware: add <code>--interface slcan --channel COM5</code> (your port number). <code>candump</code> should print <code>can0  100   [8]  17 70 09 C4 03 64 00 5A</code>.</p>
+    </div>
+  </section>
+
+  <section>
+    <span class="eyebrow">Stage 2 · after can0 works</span>
+    <h2>LEDs: 8 × SK6812 NeoPixel Stick</h2>
+    <div class="panel">
+      <span class="tag rec">Option A · try first</span>
+      <h3>Direct from GPIO 18, no level shifter</h3>
+      <p>The SK6812 nominally wants a 3.5 V high level at 5 V supply, so the Pi's 3.3 V is just under spec, but on a short wire it usually works. It needs no extra parts and uses pins stage 1 leaves free.</p>
+      <div class="scroll"><svg viewBox="0 0 1080 240" role="img" aria-label="Stage 2 option A, LED stick driven directly">
+<rect x="20" y="20" width="220" height="200" rx="10" class="bd"/><text x="130.0" y="44" class="bt" text-anchor="middle">Raspberry Pi 4B</text>
+<rect x="780" y="20" width="280" height="200" rx="10" class="bd"/><text x="920.0" y="44" class="bt" text-anchor="middle">NeoPixel Stick</text><text x="920.0" y="62" class="bs" text-anchor="middle">8 × SK6812 RGB</text>
+<circle cx="850" cy="92" r="8" class="px"/>
+<circle cx="876" cy="92" r="8" class="px"/>
+<circle cx="902" cy="92" r="8" class="px"/>
+<circle cx="928" cy="92" r="8" class="px"/>
+<circle cx="954" cy="92" r="8" class="px"/>
+<circle cx="980" cy="92" r="8" class="px"/>
+<circle cx="1006" cy="92" r="8" class="px"/>
+<circle cx="1032" cy="92" r="8" class="px"/>
+<polyline points="240,70 780,70" fill="none" stroke="#e03131" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,130 500,130" fill="none" stroke="#e05aa8" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="500" y="120" width="60" height="20" rx="3" class="res"/>
+<text x="530" y="112" class="bs" text-anchor="middle">330 Ω</text>
+<polyline points="560,130 780,130" fill="none" stroke="#e05aa8" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,185 780,185" fill="none" stroke="#1f2328" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="700,70 700,118" fill="none" stroke="#e03131" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="684" y1="118" x2="716" y2="118" class="cap"/><line x1="684" y1="127" x2="716" y2="127" class="cap"/>
+<polyline points="700,127 700,185" fill="none" stroke="#1f2328" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="724" y="160" class="bs">1000 µF</text><text x="724" y="174" class="bs">+ to 5 V</text>
+<text x="228" y="74" class="pl" text-anchor="end">Pin 4 · 5 V</text>
+<circle cx="240" cy="70" r="6" fill="#e03131" class="pd"/>
+<text x="228" y="134" class="pl" text-anchor="end">Pin 12 · GPIO 18</text>
+<circle cx="240" cy="130" r="6" fill="#e05aa8" class="pd"/>
+<text x="228" y="189" class="pl" text-anchor="end">Pin 14 · GND</text>
+<circle cx="240" cy="185" r="6" fill="#1f2328" class="pd"/>
+<text x="792" y="74" class="pl" text-anchor="start">+5V</text>
+<circle cx="780" cy="70" r="6" fill="#e03131" class="pd"/>
+<text x="792" y="134" class="pl" text-anchor="start">DIN</text>
+<circle cx="780" cy="130" r="6" fill="#e05aa8" class="pd"/>
+<text x="792" y="189" class="pl" text-anchor="start">GND</text>
+<circle cx="780" cy="185" r="6" fill="#1f2328" class="pd"/>
+<circle cx="400" cy="130" r="10" class="nb"/><text x="400" y="134" class="nt" text-anchor="middle">12</text>
+<circle cx="400" cy="70" r="10" class="nb"/><text x="400" y="74" class="nt" text-anchor="middle">13</text>
+<circle cx="400" cy="185" r="10" class="nb"/><text x="400" y="189" class="nt" text-anchor="middle">14</text>
+</svg></div>
+      <div class="row"><h3>Wire checklist</h3><button type="button" data-reset="2">Clear ticks</button></div>
+      <div class="scroll"><table>
+        <thead><tr><th></th><th>#</th><th>Colour</th><th>From</th><th>To</th><th>Note</th></tr></thead>
+        <tbody><tr><td><input type="checkbox" id="w12" aria-label="Wire 12 done"></td><td class="n">12</td><td><span class="sw" style="background:#e05aa8"></span></td><td>Pin 12 · GPIO 18</td><td>330 Ω → stick DIN</td><td class="note">resistor close to the stick</td></tr>
+<tr><td><input type="checkbox" id="w13" aria-label="Wire 13 done"></td><td class="n">13</td><td><span class="sw" style="background:#e03131"></span></td><td>Pin 4 · 5 V</td><td>Stick +5V</td><td class="note"></td></tr>
+<tr><td><input type="checkbox" id="w14" aria-label="Wire 14 done"></td><td class="n">14</td><td><span class="sw" style="background:#1f2328"></span></td><td>Pin 14 · GND</td><td>Stick GND</td><td class="note"></td></tr></tbody>
+      </table></div>
+      <p>Test with <code>sudo /opt/ddu/venv/bin/python /opt/ddu/tools/led_test.py</code>. If LEDs flicker, show wrong colours, or only the first few light, go to option B.</p>
+    </div>
+    <div class="panel">
+      <span class="tag">Option B · if A flickers</span>
+      <h3>Through the TXS0108E</h3>
+      <p>Replaces wires 12–14. The TXS0108E needs 3.3 V on both VA and OE, and 5 V goes to both VB and the stick, so use two breadboard rails: 3.3 V fed from pin 1, 5 V fed from pin 4. Stage 1 is unchanged.</p>
+      <div class="scroll"><svg viewBox="0 0 1080 430" role="img" aria-label="Stage 2 option B, LED stick through the TXS0108E on a breadboard"><g transform="translate(0,80)">
+<rect x="20" y="-56" width="220" height="386" rx="10" class="bd"/><text x="130.0" y="-32" class="bt" text-anchor="middle">Raspberry Pi 4B</text>
+<rect x="470" y="-56" width="180" height="271" rx="10" class="bd"/><text x="560.0" y="-32" class="bt" text-anchor="middle">TXS0108E</text><text x="560.0" y="-14" class="bs" text-anchor="middle">A = 3.3 V · B = 5 V</text>
+<rect x="820" y="-56" width="240" height="386" rx="10" class="bd"/><text x="940.0" y="-32" class="bt" text-anchor="middle">NeoPixel Stick</text><text x="940.0" y="-14" class="bs" text-anchor="middle">8 × SK6812 RGB</text>
+<circle cx="868" cy="0" r="7" class="px"/>
+<circle cx="889" cy="0" r="7" class="px"/>
+<circle cx="910" cy="0" r="7" class="px"/>
+<circle cx="931" cy="0" r="7" class="px"/>
+<circle cx="952" cy="0" r="7" class="px"/>
+<circle cx="973" cy="0" r="7" class="px"/>
+<circle cx="994" cy="0" r="7" class="px"/>
+<circle cx="1015" cy="0" r="7" class="px"/>
+<rect x="300" y="45" width="24" height="70" rx="4" fill="#f08a24" opacity="0.35"/>
+<text x="312" y="36" class="bs" text-anchor="middle">3.3 V rail</text>
+<rect x="300" y="175" width="24" height="110" rx="4" fill="#e03131" opacity="0.3"/>
+<text x="312" y="300" class="bs" text-anchor="middle">5 V rail</text>
+<polyline points="240,20 470,20" fill="none" stroke="#1f2328" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,80 300,80" fill="none" stroke="#f08a24" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="324,60 470,60" fill="none" stroke="#f08a24" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="324,100 470,100" fill="none" stroke="#f08a24" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,140 470,140" fill="none" stroke="#e05aa8" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,230 300,230" fill="none" stroke="#e03131" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="324,190 470,190" fill="none" stroke="#e03131" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="324,270 820,270" fill="none" stroke="#e03131" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="240,310 820,310" fill="none" stroke="#1f2328" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="650,140 690,140" fill="none" stroke="#e05aa8" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="690" y="130" width="60" height="20" rx="3" class="res"/>
+<text x="720" y="122" class="bs" text-anchor="middle">330 Ω</text>
+<polyline points="750,140 820,140" fill="none" stroke="#e05aa8" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="780,270 780,284" fill="none" stroke="#e03131" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="766" y1="284" x2="794" y2="284" class="cap"/><line x1="766" y1="292" x2="794" y2="292" class="cap"/>
+<polyline points="780,292 780,310" fill="none" stroke="#1f2328" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="770" y="262" class="bs" text-anchor="end">1000 µF</text>
+<text x="228" y="24" class="pl" text-anchor="end">Pin 6 · GND</text>
+<circle cx="240" cy="20" r="6" fill="#1f2328" class="pd"/>
+<text x="228" y="84" class="pl" text-anchor="end">Pin 1 · 3.3 V</text>
+<circle cx="240" cy="80" r="6" fill="#f08a24" class="pd"/>
+<text x="228" y="144" class="pl" text-anchor="end">Pin 12 · GPIO 18</text>
+<circle cx="240" cy="140" r="6" fill="#e05aa8" class="pd"/>
+<text x="228" y="234" class="pl" text-anchor="end">Pin 4 · 5 V</text>
+<circle cx="240" cy="230" r="6" fill="#e03131" class="pd"/>
+<text x="228" y="314" class="pl" text-anchor="end">Pin 14 · GND</text>
+<circle cx="240" cy="310" r="6" fill="#1f2328" class="pd"/>
+<text x="482" y="24" class="pl" text-anchor="start">GND</text>
+<circle cx="470" cy="20" r="6" fill="#1f2328" class="pd"/>
+<text x="482" y="64" class="pl" text-anchor="start">VA</text>
+<circle cx="470" cy="60" r="6" fill="#f08a24" class="pd"/>
+<text x="482" y="104" class="pl" text-anchor="start">OE</text>
+<circle cx="470" cy="100" r="6" fill="#f08a24" class="pd"/>
+<text x="482" y="144" class="pl" text-anchor="start">A1</text>
+<circle cx="470" cy="140" r="6" fill="#e05aa8" class="pd"/>
+<text x="482" y="194" class="pl" text-anchor="start">VB</text>
+<circle cx="470" cy="190" r="6" fill="#e03131" class="pd"/>
+<text x="638" y="144" class="pl" text-anchor="end">B1</text>
+<circle cx="650" cy="140" r="6" fill="#e05aa8" class="pd"/>
+<text x="832" y="144" class="pl" text-anchor="start">DIN</text>
+<circle cx="820" cy="140" r="6" fill="#e05aa8" class="pd"/>
+<text x="832" y="274" class="pl" text-anchor="start">+5V</text>
+<circle cx="820" cy="270" r="6" fill="#e03131" class="pd"/>
+<text x="832" y="314" class="pl" text-anchor="start">GND</text>
+<circle cx="820" cy="310" r="6" fill="#1f2328" class="pd"/>
+</g></svg></div>
+      <p class="lede">If this still glitches, the TXS0108E's weak drive is the limit. A 74AHCT125 powered at 5 V is the dependable part for this one signal.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>What changed from the other plan</h2>
+    <div class="panel">
+      <ul>
+        <li><b>No SN65HVD230.</b> The black module has no TXCAN / RXCAN pins; they go straight to its own MCP2562 transceiver, which drives the CANH / CANL terminal.</li>
+        <li><b>Both supply pins are used.</b> VCC gets 3.3 V for the MCP2515, VCC1 gets 5 V because the MCP2562 needs 4.5–5.5 V to drive the bus. The other plan's "3.3 V only" would leave the transceiver underpowered.</li>
+        <li><b>16 MHz oscillator setting</b> instead of 8 MHz, to match the crystal.</li>
+        <li><b>Added a ground wire to the RH02</b> (wire 11, its middle terminal). The PC and the Pi are on separate supplies, and CAN needs a shared reference.</li>
+        <li><b>One wire per Pi pin</b>, since a female DuPont takes only one. The TXS0108E option uses breadboard rails for that reason.</li>
+        <li><b>LED stick without the shifter first</b>, with the 330 Ω resistor and 1000 µF capacitor kept.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  const boxes = document.querySelectorAll('input[type=checkbox][id^="w"]');
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('ddu-wires') || '{}'); } catch (e) { saved = {}; }
+  const save = () => {
+    const s = {}; boxes.forEach(b => { if (b.checked) s[b.id] = 1; });
+    try { localStorage.setItem('ddu-wires', JSON.stringify(s)); } catch (e) {}
+  };
+  boxes.forEach(b => { b.checked = !!saved[b.id]; b.addEventListener('change', save); });
+  document.querySelectorAll('button[data-reset]').forEach(btn => btn.addEventListener('click', () => {
+    btn.closest('.panel').querySelectorAll('input[type=checkbox]').forEach(b => { b.checked = false; });
+    save();
+  }));
+})();
+</script>
+
+</body></html>
