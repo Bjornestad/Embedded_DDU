@@ -2,7 +2,7 @@
 
 Brightness is applied in software (hardware brightness = 255) so that the
 blue-flag corner LEDs can be genuinely brighter than the rest of the bar while
-everything else stays at the spec's 64/255 level.
+everything else stays at LED_BRIGHTNESS (config.py; 20/255 in this build).
 
 Priority (highest first): no telemetry (off) > pit limiter sweep > yellow flash
 > progressive bar (+ blue-flag corner overlay).

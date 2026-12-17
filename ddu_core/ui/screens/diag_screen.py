@@ -41,9 +41,9 @@ class DiagScreen:
             ("CAN last frame", age(can), FG),
             ("CAN bus errors", str(can.bus_errors), AMBER if can.bus_errors else FG),
             ("CAN lost 0x101", str(can.dropped), AMBER if can.dropped else FG),
-            ("UDP packets/s", f"{udp.rate(now):.0f}", FG),
-            ("UDP last packet", age(udp), FG),
-            ("UDP lost / bad", f"{udp.dropped} / {udp.rejected}", FG),
+            (f"{udp.name} packets/s", f"{udp.rate(now):.0f}", FG),
+            (f"{udp.name} last packet", age(udp), FG),
+            (f"{udp.name} lost / bad", f"{udp.dropped} / {udp.rejected}", FG),
             ("Render FPS", f"{self.fps():.1f}", FG),
             ("LED loop Hz", "FAILED" if self.leds and self.leds.failed
              else f"{self.leds.rate:.0f}" if self.leds else "off",

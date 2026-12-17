@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the DDU on Raspberry Pi OS Lite (Bookworm, 64-bit). Run from the repo root:
+# Install the DDU on Raspberry Pi OS (Bookworm or Trixie, 64-bit). Run from the repo root:
 #   sudo sh deploy/install.sh
 set -e
 [ "$(id -u)" -eq 0 ] || { echo "run with sudo"; exit 1; }

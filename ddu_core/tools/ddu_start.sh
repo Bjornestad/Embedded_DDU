@@ -6,6 +6,7 @@
 #   bash /opt/ddu/tools/ddu_start.sh --no-wait  don't wait for the PC bridge
 #   bash /opt/ddu/tools/ddu_start.sh --stop     stop everything and switch the LEDs off
 #   bash /opt/ddu/tools/ddu_start.sh --window   desktop: normal window instead of full screen
+#   bash /opt/ddu/tools/ddu_start.sh --demo     show the dash with a synthetic car (no PC/CAN)
 #
 # Run it WITHOUT sudo from a desktop terminal: it asks for your password itself
 # and keeps the desktop settings, so the dash can open in a window.
@@ -20,14 +21,15 @@ SYSNET=${DDU_SYSNET:-/sys/class/net}
 PY=/opt/ddu/venv/bin/python
 MAIN=/opt/ddu/main.py
 
-CHECK_ONLY=0; NO_WAIT=0; STOP=0; VIEW=--fullscreen
+CHECK_ONLY=0; NO_WAIT=0; STOP=0; DEMO=0; VIEW=--fullscreen
 for a in "$@"; do
   case "$a" in
     --check) CHECK_ONLY=1 ;;
     --no-wait) NO_WAIT=1 ;;
     --stop) STOP=1 ;;
     --window) VIEW=--windowed ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    --demo) DEMO=1 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
   esac
 done
 
@@ -57,6 +59,22 @@ if [ "$STOP" -eq 1 ]; then
   step "Stopping the DDU"
   stop_all
   echo "        It starts again at the next boot. To keep it off: sudo systemctl disable ddu"
+  exit 0
+fi
+
+if [ "$DEMO" -eq 1 ]; then
+  step "Demo mode: synthetic car on the Pi (no PC, CAN or UDP needed)"
+  stop_all >/dev/null
+  if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    echo "        Desktop session found. Quit: hold the X button (bottom-right) for 1 s, Esc/Q, or Ctrl+C here."
+    SDL_VIDEODRIVER=wayland "$PY" "$MAIN" "$VIEW" --demo
+  else
+    echo "        No desktop session: drawing straight to the screen. Quit: hold the X button for 1 s, or Ctrl+C here."
+    SDL_VIDEODRIVER=kmsdrm "$PY" "$MAIN" --demo
+  fi
+  echo
+  echo "        Demo closed. Everything is stopped and the LEDs are off."
+  echo "        Back to normal use: sudo systemctl start ddu  (or reboot)"
   exit 0
 fi
 

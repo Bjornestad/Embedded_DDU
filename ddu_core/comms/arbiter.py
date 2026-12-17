@@ -18,20 +18,22 @@ from comms.telemetry_model import Snapshot, TelemetryChannel
 
 log = logging.getLogger("ddu.arbiter")
 
-CAN, UDP = "CAN", "UDP"
+CAN, UDP, DEMO = "CAN", "UDP", "DEMO"
 
 
 class TelemetryArbiter(threading.Thread):
     def __init__(self, can_ch: TelemetryChannel, udp_ch: TelemetryChannel,
                  stop: threading.Event, can_enabled: bool = True, clock=time.monotonic,
                  timeout=config.CAN_TIMEOUT_S, restore=config.CAN_RESTORE_S,
-                 stale=config.STALE_S):
+                 stale=config.STALE_S, fallback_name: str = UDP):
         super().__init__(name="arbiter", daemon=True)
         self.can, self.udp, self.stop = can_ch, udp_ch, stop
         self.can_enabled = can_enabled
         self.clock = clock
         self.timeout, self.restore, self.stale_s = timeout, restore, stale
-        self.active = CAN if can_enabled else UDP
+        # With CAN disabled the second channel is the only source. It is UDP,
+        # or the on-Pi synthetic car in demo mode (fallback_name=DEMO).
+        self.active = CAN if can_enabled else fallback_name
         self.switches = 0
         self._t_start = clock()
 

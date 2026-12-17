@@ -12,6 +12,11 @@ def test_protocol_copies_identical():
                        os.path.join(ROOT, "ddu_core/comms/protocol.py"), shallow=False)
 
 
+def test_synthetic_copies_identical():
+    assert filecmp.cmp(os.path.join(ROOT, "pc_bridge/synthetic.py"),
+                       os.path.join(ROOT, "ddu_core/comms/synthetic.py"), shallow=False)
+
+
 def sample():
     return p.TelemetryData(rpm=7234, speed_kmh=251.3, gear=-1, throttle=87, brake=12,
                            water_temp=94, fuel_l=45.5, max_rpm=8500, shift_rpm=8000,

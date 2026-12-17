@@ -5,17 +5,19 @@ DDU_Bench_Wiring.html Interactive bench wiring guide with wire checklist (open i
 pc_bridge/            Windows host bridge (Python 3.11+)
   bridge_main.py      60 Hz loop: provider -> CAN + UDP
   providers/          ac_provider.py, iracing_provider.py, sim_provider.py (synthetic)
+  synthetic.py        the synthetic car, shared verbatim with ddu_core/comms (demo mode)
   transports.py       python-can (gs_usb/slcan/...) and UDP broadcast; drains gs_usb echoes
   usb_backend.py      loads the libusb DLL from libusb-package (fixes "No backend available")
   tools/send_test_frame.py   spec step 2 from Windows (replaces cansend)
 ddu_core/             Raspberry Pi application (-> /opt/ddu)
   main.py, config.py
-  comms/              protocol, telemetry_model, can_receiver (raw AF_CAN), udp_receiver, arbiter
+  comms/              protocol, telemetry_model, can_receiver (raw AF_CAN), udp_receiver, arbiter,
+                      synthetic + demo_source (--demo: synthetic car on the Pi, no PC/CAN/UDP)
   actuation/          shift_lights.py (rpi_ws281x), led_profiles.py
   ui/                 renderer.py (Pygame on kmsdrm), screens/race_screen.py, screens/diag_screen.py
   tools/              ddu_start.sh (start-up check), display_check.sh, led_test.py (spec step 3), render_preview.py
 deploy/               config.txt.snippet, can-up.sh, ddu.service, install.sh
-tests/                pytest suite (protocol, shift logic, failover timing, adapter stall, exit button, end-to-end UDP + render)
+tests/                pytest suite (protocol, shift logic, failover timing, adapter stall, exit button, demo mode, end-to-end UDP + render)
 ```
 
 ## Quick start
@@ -65,6 +67,8 @@ It checks, in order, and prints OK / WARN / FAIL for each:
 5. starts the dash: in a window when run from the desktop (Wayland), otherwise by restarting the `ddu` service on the screen.
 
 `--check` runs steps 1–4 only. `--no-wait` skips waiting for the bridge. `--window` runs the dash in a normal window instead of full screen on the desktop.
+
+**Demo mode (no PC needed).** `bash /opt/ddu/tools/ddu_start.sh --demo` skips the CAN checks and runs the dash with a synthetic car on the Pi itself: up and down through the gears, onto the limiter, and through every flag (yellow, blue, pit limiter, engine warning) in a 48 s loop. The dash shows `DEMO` as its source. It uses the same car as the bridge's `--source synthetic` (`synthetic.py` is shared verbatim). When you're done, `sudo systemctl start ddu` (or a reboot) returns to normal use.
 
 **Stopping.** Hold the round ✕ button in the bottom-right corner of the dash for one second (a short tap does nothing, so it can't be hit by accident while driving), or press Esc / Q / Ctrl+C. Either stops everything and switches the LEDs off; when the dash runs as the `ddu` service, the service stays stopped until the next boot or `sudo systemctl start ddu`. The `ddu` service is separate: it starts at every boot and systemd restarts it if its process is killed. To stop all of it, service included:
 ```bash
@@ -155,4 +159,4 @@ Boot config (`deploy/config.txt.snippet`): `oscillator=16000000` for this module
 1. `ls /dev/spidev*` and `ip link show can0` — note that the mcp2515 overlay claims CE0, so expect `spidev0.1` only (not both).
 2. Pi: `candump can0`; PC: `python tools/send_test_frame.py`, expect `100 [8] 17 70 09 C4 03 64 00 5A` (6000 rpm, 250.0 km/h, gear 3).
 3. `sudo systemctl stop ddu && sudo /opt/ddu/venv/bin/python /opt/ddu/tools/led_test.py`
-4. Run the bridge with `--source synthetic`; the diagnostics page shows render FPS, CAN frame rate, bus errors, lost frames and failover count. Unplug the CAN cable to watch the failover to UDP happen within 350 ms, and the switch back once CAN has been healthy for 500 ms.
+4. Run the bridge with `--source synthetic`; the diagnostics page shows render FPS, CAN frame rate, bus errors, lost frames and failover count. Unplug the CAN cable to watch the failover to UDP happen within 350 ms, and the switch back once CAN has been healthy for 500 ms.

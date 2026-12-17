@@ -7,6 +7,7 @@ thread (SDL requires it).
   python3 main.py --windowed --no-leds --led-preview    # desktop development
   python3 main.py --fullscreen         # full screen on top of the desktop
   python3 main.py --headless           # no display, logs status (LED/comms bring-up)
+  python3 main.py --demo               # synthetic car on the Pi: no PC, CAN or UDP needed
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import config  # noqa: E402
 from actuation.shift_lights import ShiftLightEngine, make_strip  # noqa: E402
-from comms.arbiter import TelemetryArbiter  # noqa: E402
+from comms.arbiter import DEMO, TelemetryArbiter  # noqa: E402
 from comms.can_receiver import CanReceiver  # noqa: E402
 from comms.telemetry_model import TelemetryChannel  # noqa: E402
 from comms.udp_receiver import UdpReceiver  # noqa: E402
@@ -40,6 +41,8 @@ def parse_args(argv=None):
     ap.add_argument("--no-leds", action="store_true")
     ap.add_argument("--led-preview", action="store_true", help="draw LED bar above the dash")
     ap.add_argument("--no-can", action="store_true", help="UDP only")
+    ap.add_argument("--demo", action="store_true",
+                    help="drive the dash with a synthetic car on the Pi (no PC, CAN or UDP)")
     ap.add_argument("--can-iface", default=config.CAN_INTERFACE)
     ap.add_argument("--udp-port", type=int, default=config.UDP_PORT)
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -49,10 +52,10 @@ def parse_args(argv=None):
 def _log_status(arbiter, can_ch, udp_ch, leds) -> None:
     s = arbiter.snapshot()
     d = s.data
-    log.info("%s %s | rpm %s gear %s | CAN %.0f/s UDP %.0f/s | LED %.0f Hz",
+    log.info("%s %s | rpm %s gear %s | CAN %.0f/s %s %.0f/s | LED %.0f Hz",
              s.source, "STALE" if s.stale else "live",
              d.rpm if d else "-", d.gear if d else "-",
-             can_ch.rate(), udp_ch.rate(), leds.rate)
+             can_ch.rate(), udp_ch.name, udp_ch.rate(), leds.rate)
 
 
 DISPLAY_RETRY_S = 10.0
@@ -98,20 +101,30 @@ def main(argv=None) -> int:
         signal.signal(sig, lambda *_: stop.set())
 
     can_ch = TelemetryChannel("CAN", config.CAN_STREAK_GAP_S)
-    udp_ch = TelemetryChannel("UDP", config.CAN_STREAK_GAP_S)
     threads = []
-    if not args.no_can:
-        threads.append(CanReceiver(args.can_iface, can_ch, stop))
-    threads.append(UdpReceiver(config.UDP_BIND, args.udp_port, udp_ch, stop))
-    arbiter = TelemetryArbiter(can_ch, udp_ch, stop, can_enabled=not args.no_can)
+    if args.demo:
+        from comms.demo_source import DemoSource
+        udp_ch = TelemetryChannel("DEMO", config.CAN_STREAK_GAP_S)
+        threads.append(DemoSource(udp_ch, stop))
+        arbiter = TelemetryArbiter(can_ch, udp_ch, stop, can_enabled=False, fallback_name=DEMO)
+    else:
+        udp_ch = TelemetryChannel("UDP", config.CAN_STREAK_GAP_S)
+        if not args.no_can:
+            threads.append(CanReceiver(args.can_iface, can_ch, stop))
+        threads.append(UdpReceiver(config.UDP_BIND, args.udp_port, udp_ch, stop))
+        arbiter = TelemetryArbiter(can_ch, udp_ch, stop, can_enabled=not args.no_can)
     threads.append(arbiter)
     strip = make_strip(not args.no_leds)
     leds = ShiftLightEngine(arbiter, strip, stop)
     threads.append(leds)
     for th in threads:
         th.start()
-    log.info("DDU running (CAN=%s, UDP port %d, LEDs=%s)",
-             "off" if args.no_can else args.can_iface, args.udp_port, type(strip).__name__)
+    if args.demo:
+        log.info("DDU running in DEMO mode (synthetic car, no CAN/UDP, LEDs=%s)",
+                 type(strip).__name__)
+    else:
+        log.info("DDU running (CAN=%s, UDP port %d, LEDs=%s)",
+                 "off" if args.no_can else args.can_iface, args.udp_port, type(strip).__name__)
 
     try:
         if args.headless:
