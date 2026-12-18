@@ -107,7 +107,7 @@ To install the script after pulling changes: `sudo sh deploy/install.sh` (copies
 | 11 | Step 4: measure vsync with `evtest` | evtest reads input devices, not display timing | Render FPS shown on the diagnostics screen |
 | 12 | Fuel progress bar | Tank capacity isn't transmitted | Auto-scales to highest fuel seen, or set `FUEL_TANK_L` in config.py |
 | 13 | `ExecStart=/usr/bin/python3` | rpi_ws281x isn't in apt; pip into system Python is blocked on Bookworm | venv with `--system-site-packages` (keeps apt's kmsdrm-enabled pygame) |
-| 14 | 16× WS2812B, 74AHCT125 level shifter | Build uses an 8-LED Adafruit NeoPixel Stick (#1426, SK6812 RGB), driven straight from GPIO 18 through 330 Ω (no level shifter needed on a short wire) | `LED_COUNT = 8`; colour bands scale with LED count (8 LEDs: 2 green, 2 amber, 2 red, 2 blue), blue flag uses the outer LED at each end. Set `LED_COUNT` / `LED_STRIP_TYPE` in config.py for other strips |
+| 14 | 16× WS2812B, 74AHCT125 level shifter | Build uses an 8-LED Adafruit NeoPixel Stick (#1426, SK6812 RGB), with the data shifted to 5 V by the TXS0108E freed from the CAN path | `LED_COUNT = 8`; colour bands scale with LED count (8 LEDs: 2 green, 2 amber, 2 red, 2 blue), blue flag uses the outer LED at each end. Set `LED_COUNT` / `LED_STRIP_TYPE` in config.py for other strips |
 | 15 | MCP2515 + TJA1050 module at 5 V, behind a level shifter | 5 V SO/INT would damage the Pi's 3.3 V GPIOs, and the TXS0108E level shifter never got the MCP2515 to initialise (`error -110`) | Black MCP2515 + MCP2562 module with split supply: logic (`VCC`) at 3.3 V wired straight to the Pi, transceiver (`VCC1`) at 5 V. No level shifter on the CAN path |
 
 Other deliberate choices: Python + Pygame (not C++/LVGL) because it's testable off-target and fast
@@ -125,7 +125,7 @@ Lap delta (mentioned in the spec's file tree) is not drawn because the protocol 
 
 ## Wiring (as built)
 
-No level shifter: the MCP2515 module's logic runs at 3.3 V straight from the Pi, and its MCP2562 transceiver runs at 5 V. The LED stick is driven directly from GPIO 18. Open `DDU_Bench_Wiring.html` in a browser for diagrams and a wire-by-wire checklist.
+No level shifter on the CAN path: the MCP2515 module's logic runs at 3.3 V straight from the Pi, and its MCP2562 transceiver runs at 5 V. The LED data goes through a TXS0108E level shifter (3.3 V → 5 V), fed from two breadboard rails because each Pi pin takes only one DuPont socket. Open `DDU_Bench_Wiring.html` in a browser for diagrams and a wire-by-wire checklist.
 
 | # | Pi pin | Connects to | Notes |
 |---|---|---|---|
@@ -140,9 +140,12 @@ No level shifter: the MCP2515 module's logic runs at 3.3 V straight from the Pi,
 | 9 | – | Module CANH → RH02 CANH | Twist 9 + 10 together |
 | 10 | – | Module CANL → RH02 CANL | |
 | 11 | 25 (GND) | RH02 GND (middle terminal) | Shared ground between PC and Pi |
-| 12 | 12 (GPIO 18) | 330 Ω → NeoPixel DIN | Resistor close to the stick |
-| 13 | 4 (5 V) | NeoPixel +5V | 1000 µF across +5V / GND |
-| 14 | 14 (GND) | NeoPixel GND | |
+| 12 | 12 (GPIO 18) | TXS0108E A1 | LED data in (3.3 V) |
+| 13 | – | TXS0108E B1 → 330 Ω → NeoPixel DIN | LED data out (5 V); resistor close to the stick |
+| 14 | 1 (3.3 V) | 3.3 V rail → TXS0108E VA and OE | OE must be high to enable the outputs |
+| 15 | 4 (5 V) | 5 V rail → TXS0108E VB and NeoPixel +5V | 1000 µF across +5V / GND |
+| 16 | 6 (GND) | TXS0108E GND | |
+| 17 | 14 (GND) | NeoPixel GND | |
 
 Boot config (`deploy/config.txt.snippet`): `oscillator=16000000` for this module's 16 MHz crystal (marked `16M`).
 
@@ -152,7 +155,7 @@ Boot config (`deploy/config.txt.snippet`): `oscillator=16000000` for this module
 3. **CAN needs a common ground.** Wire 11 connects the RH02's GND terminal to Pi ground. The PC and the Pi are on separate supplies, and CAN transceivers need a shared reference.
 4. **Termination at both ends.** 120 Ω jumper on the module set to ON *and* the RH02's R120 switch on. With everything unpowered, CANH–CANL should measure about 60 Ω (about 120 Ω means one terminator is off).
 5. **RH02 BOOT switch.** If Windows shows the adapter as *STM32 BOOTLOADER*, flip the switch and replug.
-6. **LEDs:** 3.3 V data is slightly below the SK6812's nominal 3.5 V threshold but works on a short wire. If the LEDs glitch with a longer cable, buffer the data with a 74AHCT125 powered at 5 V (the TXS0108E's weak output is a poor fit for NeoPixel data).
+6. **LEDs:** the SK6812 nominally needs a 3.5 V logic high, so the data goes through the TXS0108E (A1 → B1). VA and OE on 3.3 V, VB on 5 V. If the LEDs glitch with a longer cable, a 74AHCT125 powered at 5 V is a sturdier buffer than the TXS0108E's weak output.
 7. **LED power from the Pi's 5 V pins** is fine at the software-limited brightness. Don't raise `LED_BRIGHTNESS` towards 255 on the Pi rail.
 
 ## Verification plan (spec section 8) mapped to this repo
